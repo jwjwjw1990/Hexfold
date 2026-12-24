@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hexfold</title>
+<meta name="description" content="Fold matching hexagons until the board is clear.">
+<meta name="theme-color" content="#3A172C">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23FF4F4F' d='M16 1l13 7.5v15L16 31 3 23.500V8.500z'/%3E%3Cpath fill='%23CC3F3F' d='M29 8.500v15L16 31 3 23.500z'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hexfold">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<meta property="og:title" content="Hexfold">
+<meta property="og:description" content="Fold matching hexagons until the board is clear.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="home">
+<canvas id="board" tabindex="0" role="application" aria-label="Hexfold board. Arrow keys move, Enter picks and folds."></canvas>
+
+<div id="clockbar" aria-hidden="true"><i></i></div>
+
+<header id="top">
+  <button class="icon" id="b-home" aria-label="Back to menu"><svg viewBox="0 0 24 24"><path d="M14.500 5 8 12l6.500 7"/></svg></button>
+  <div id="title"><strong id="t-main"></strong><span id="t-sub"></span><em id="gain" aria-hidden="true"></em></div>
+  <button class="icon" id="b-numbers" aria-pressed="false" aria-label="Numbers on the tiles" title="Numbers on the tiles">1+1</button>
+  <button class="icon" id="b-sound" aria-pressed="true" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="off" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
+  <button class="icon" id="b-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M12 2.800 20 7.400v9.200l-8 4.600-8-4.600V7.400z"/><circle cx="12" cy="12" r="3.200"/></svg></button>
+</header>
+
+<main id="home">
+  <button class="btn primary" id="h-play"></button>
+  <button class="btn" id="h-count">Countdown</button>
+  <button class="btn" id="h-levels">Levels</button>
+  <button class="btn" id="h-how">How to play</button>
+</main>
+
+<footer id="bottom">
+  <p id="caption" aria-live="polite"></p>
+  <canvas id="chain" role="img"></canvas>
+  <div id="tools">
+    <button class="btn small" id="b-undo">Undo</button>
+    <button class="btn small" id="b-hint">Hint</button>
+    <button class="btn small" id="b-restart">Restart</button>
+  </div>
+  <button class="btn small" id="b-skip" hidden>Skip tutorial</button>
+  <div id="won" hidden><button class="btn" id="b-retry" aria-label="Retry for the gold ring">Retry for <svg viewBox="0 0 26 30" aria-hidden="true"><path fill="#FFC531" d="M13.0 30.0L0.0 22.5L0.0 7.5L13.0 0.0L13.0 5.7L4.9 10.3L4.9 19.7L13.0 24.3z"/><path fill="#CC9E27" d="M13.0 0.0L26.0 7.5L26.0 22.5L13.0 30.0L13.0 24.3L21.1 19.6L21.1 10.3L13.0 5.7z"/></svg></button><button class="btn primary" id="b-next">Next level</button></div>
+</footer>
+
+<div id="guide" hidden>
+  <b id="mark1">1</b><b id="mark2">2</b><i id="finger"></i>
+  <div id="balloon" class="balloon" role="status"><p></p></div>
+</div>
+
+<div id="intro" hidden>
+  <div id="intro-balloon" class="balloon" role="dialog" aria-labelledby="intro-title" aria-describedby="intro-text">
+    <h3 id="intro-title"></h3><p id="intro-text"></p><button class="btn small primary" id="intro-ok">Got it</button>
+  </div>
+</div>
+
+<section id="overlay" hidden role="dialog" aria-modal="true"><div id="sheet"></div></section>
+<aside id="tune" hidden></aside>
+
+<script src="src/config.js"></script>
+<script src="src/core.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/render.js"></script>
+<script src="src/tutorial.js"></script>
+<script src="src/intro.js"></script>
+<script src="src/game.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
+</body>
+</html>

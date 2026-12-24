@@ -1,0 +1,87 @@
+# Hexfold
+
+Fold matching hexagons until the board is clear. Plain HTML, CSS and JavaScript: no build step, no dependencies.
+Open `index.html` in a browser, or put the folder on any static host.
+
+## Rules
+
+- Fold a tile onto any neighbour of the same colour. The two become one tile of the next colour, in the place you folded onto.
+- White > yellow > light orange > dark orange > red in the first palette. Every palette is one colour family that runs from light to deep. Two tiles of the last colour disappear together.
+- Cleared cells stay empty, so a tile can end up without a match. Then it is undo or restart.
+- A locked tile cannot fold or be folded onto until the colour on its lock is off the board. Once open, it stays open.
+- A seam (a low wall between two tiles) blocks folds across that edge for the whole level.
+- An arrow tile only folds in the two directions of its arrows. The level's own solution uses one of them, so it doubles
+  as a hint. Once something is folded onto it, it is an ordinary tile.
+- A wild tile matches any colour except another wild, and acts as that colour.
+- Levels with fewer colours use the end of the chain, so the last colour is always the one that disappears.
+
+**Classic**: endless levels, new palette every ten. Undo is free.
+**Countdown**: folds and cleared boards earn time; the run ends at zero. Undo gives back the time that fold earned.
+
+**Level 0** is a guided tutorial. New players are asked on their first visit; later it is in How to play and in Levels.
+
+**Settings** (hexagon icon, top right): sound effects, music in the menu and while playing, numbers on the tiles,
+animations, and a switch for every element (locks, seams, arrow tiles, wild tiles, gold ring) that applies to all levels. The numbers are
+for playing without relying on colour: each colour has a fixed value (1, 2, 4, 8, 16) and two tiles add up to the next.
+
+Controls: tap two tiles or swipe. Keyboard: arrows, Enter, Z undo, H hint, R restart, Esc menu.
+
+## Where things are
+
+| File | What |
+| --- | --- |
+| `src/config.js` | Countdown times, difficulty curve, palettes. Start here to tweak. |
+| `src/core.js` | Rules, solver, level generator (no DOM) |
+| `src/render.js` | Canvas drawing and animation |
+| `src/game.js` | Screens, input, saved progress, tuning panel |
+| `src/dev.js` | Temporary dev menu. Remove its line in `index.html` to take it out. |
+| `src/tutorial.js` | Level 0: its board and the text of every step |
+| `src/intro.js` | Balloon that explains a new element, with its texts |
+| `src/audio.js` | Synthesised sounds and music. The tune is in `MUSIC`: tempo, volume, chords, notes. |
+| `tests/core.test.js` | `node tests/core.test.js` replays the solution of several hundred boards |
+
+## Tuning the countdown
+
+Press **T** (or open `index.html?tune`) for live sliders. Your values are remembered in that browser.
+"Copy as config" gives you a block to paste over `HF.COUNTDOWN` in `src/config.js`.
+
+## Gold ring
+
+The generator grows every level from one pair of tiles. One of the two is outlined in gold. If the player's very last fold
+lands on it, the level's gold ring is earned and shown in the level menu. It can always be earned, because the
+level's own solution ends there. Clear a level without it and the ring crumbles to dust. Undo is allowed. Hints only help to clear the board, they do not aim for the ring.
+
+## When elements appear
+
+The table `HF.ELEMENTS` in `src/config.js` says which elements each level has. Locks start at level 6, seams at 11,
+arrow tiles at 21 and wild tiles at 31, each on their own. Pairs start at 42, three at once at 62, all four at 80.
+
+## How levels are made
+
+Back to front. The generator starts with the cleared board and undoes folds: it puts back a pair of the last colour, or
+splits a tile into two of the previous colour, until there are enough tiles. Read forwards, that is a solution, so every
+level can be cleared. A lock always waits for a colour that comes before its own tile in the chain, which means locks
+change the order you work in but can never make a level impossible.
+
+The other elements are added to a finished board without breaking that solution: seams only on edges it never crosses,
+arrows only along the line it folds, and a wild tile only in place of an ordinary one.
+
+Difficulty is `risk` in `config.js`: the share of legal folds that quietly make the board impossible to finish. Several
+boards are made per level and the one closest to the target is kept.
+
+A level number always gives the same board, except that upright phone screens get a narrower version of larger levels.
+Changing the difficulty curve or the generator changes the existing levels.
+
+## On a phone
+
+`android/hexfold.apk` is the game as an Android app: connect the phone with USB debugging on
+and double-click `android/install.bat`, or copy the file to the phone and open it. `android/build.sh` makes a new one
+(Linux or WSL, see the notes in that file). Keep `hexfold.keystore` and its password private and backed up: updates have
+to be signed with the same key.
+
+## As a web app (iPhone, or any phone)
+
+`webapp/hexfold` is the version to put online: no dev menu, installable on the home screen, works offline. Upload that
+whole folder to a static host with https, such as Netlify. `node webapp/make-webapp.js` makes it again after changes.
+
+The Chakra Petch font in `fonts/` is under the SIL Open Font License.
