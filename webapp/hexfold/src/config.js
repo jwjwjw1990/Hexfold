@@ -14,6 +14,18 @@
     max: 99,          // the clock never goes above this
   };
 
+  /* After a perfect level the next one starts by itself (switch in the settings).
+       until  last level that uses this line
+       wait   seconds from the last fold landing to the next level
+       pace   speed of the PERFECT ending; 1 = normal. It takes 1.8 / pace seconds,
+              so keep wait above that.
+     Flash 1.0 / 2.2   Quick 1.7 / 1.5   Steady 2.2 / 1   Relaxed 3.0 / 1   Slow 4.2 / 1 */
+  HF.AUTO_NEXT = [
+    { until: 1, wait: 3, pace: 1 },            // Relaxed: the first time a player sees the ending
+    { until: Infinity, wait: 1.7, pace: 1.5 }, // Quick
+  ];
+  HF.autoNext = (n) => HF.AUTO_NEXT.find((a) => n <= a.until);
+
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   /* Which elements level n has. One line per ten levels:
@@ -77,7 +89,7 @@
     };
   };
 
-  /* One palette per ten levels, then round again. Each palette is a single
+  /* The biomes: one palette per ten levels, then round again. Each palette is a single
      colour family. The tiles are the colour chain and always run from light to
      deep: each folds into the next, the last one disappears.
      line = gaps between cells, cell = empty cell, ink = text and selection. */
@@ -90,5 +102,17 @@
     { name: 'Reef',     line: '#041716', cell: '#092423', ink: '#FFFFFF', tiles: ['#EFF7EA', '#B2EFC0', '#48CBB0', '#13969C', '#115560'] }, // teals
     { name: 'Canyon',   line: '#21130D', cell: '#321E15', ink: '#FFFFFF', tiles: ['#F8EFDC', '#EFCB8B', '#E0A050', '#B8642A', '#74371F'] }, // browns
   ];
-  HF.paletteFor = (n) => HF.PALETTES[Math.floor((n - 1) / 10) % HF.PALETTES.length];
+  HF.biomeFor = (n) => HF.PALETTES[Math.floor((n - 1) / 10) % HF.PALETTES.length];
+
+  /* Secret palettes, from the easter egg (src/eggs.js). While one is on, it replaces
+     the biome colours everywhere. These may mix colour families, but still run
+     from light to deep. HF.secret: 0 = the biome's own colours, 1 = the first one below. */
+  HF.SECRETS = [
+    { name: 'Aurora', line: '#0B1030', cell: '#161D4A', ink: '#FFFFFF', tiles: ['#F1FBDC', '#A6F0C2', '#4CCFD9', '#5F80EE', '#8238BE'] },
+    { name: 'Sorbet', line: '#1C1030', cell: '#2A1947', ink: '#FFFFFF', tiles: ['#FFF6D6', '#FFC79C', '#FF87A0', '#C557C6', '#6B3FC0'] },
+    { name: 'Midas',  line: '#0A0A0C', cell: '#1A1A1E', ink: '#FFFFFF', tiles: ['#FFFAE8', '#FFE07A', '#E5AC2E', '#A2600F', '#5C2E12'] },
+    { name: 'Arcade', line: '#08080F', cell: '#15152A', ink: '#FFFFFF', tiles: ['#F8FFB8', '#7DF59A', '#17C3D6', '#F0318F', '#6A22C9'] },
+  ];
+  HF.secret = 0;
+  HF.paletteFor = (n) => HF.SECRETS[HF.secret - 1] || HF.biomeFor(n);
 })(typeof window !== 'undefined' ? window : globalThis);

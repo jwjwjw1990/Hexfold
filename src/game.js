@@ -5,9 +5,10 @@
 
   /* ---------- Saved progress ---------- */
   const KEY = 'hexfold-2'; // 2 = colour chain; levels from version 1 were different
-  const save = { level: 1, rings: {}, seen: {}, best: { boards: 0, folds: 0 }, sound: true, fx: true, musicMenu: true, musicPlay: true, numbers: false, motion: true, off: {}, tune: {}, welcomed: false };
+  const save = { level: 1, rings: {}, seen: {}, best: { boards: 0, folds: 0 }, sound: true, fx: true, musicMenu: true, musicPlay: true, numbers: false, motion: true, auto: true, off: {}, tune: {}, welcomed: false, egg: { found: false, palette: 0, ripples: false } };
   try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* private window */ }
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* same */ } };
+  HF.secret = HF.SECRETS[save.egg.palette - 1] ? save.egg.palette : 0;
   const T = Object.assign({}, HF.COUNTDOWN, save.tune); // live countdown settings
 
   const view = new HF.Renderer($('board')), tut = new HF.Tutorial(view);
@@ -27,7 +28,7 @@
     view.numbers = save.numbers; HF.audio.on = save.sound;
     $('b-numbers').setAttribute('aria-pressed', save.numbers);
     HF.calm.matches = !save.motion; body.classList.toggle('calm', !save.motion);
-    HF.audio.fx = save.fx; HF.off = save.off; music();
+    HF.audio.fx = save.fx; HF.off = save.off; music(); if (!save.sound || !save.fx) HF.audio.hush();
     $('b-sound').setAttribute('aria-pressed', save.sound);
     view.poke();
   }
@@ -36,14 +37,35 @@
   let touched = false;
   function music() {
     const home = G.screen === 'home';
+    HF.audio.media(save.fx || (home ? save.musicMenu : save.musicPlay));
     HF.audio.music(touched && !document.hidden && (home ? save.musicMenu : save.musicPlay) ? (home ? 'menu' : 'play') : null);
   }
   for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => { if (!touched) { touched = true; music(); } HF.audio.wake(); }, true);
   document.addEventListener('visibilitychange', music);
 
+  /* ---------- Easter egg: HELLO on the title, see eggs.js ---------- */
+  const eggs = new HF.Eggs({ view, state: save.egg, store,
+    recolour(from) {
+      HF.secret = save.egg.palette;
+      const pal = G.screen === 'home' ? HF.paletteFor(save.level) : HF.paletteFor(G.mode === 'countdown' ? countdownLevel() : G.n);
+      view.recolour(pal, from);
+      if (G.screen === 'play') { chain(); if (G.mode === 'classic' && G.n) $('t-sub').textContent = pal.name; }
+      setTimeout(() => { if ($('overlay').hidden) paint(view.pal); }, save.motion ? 420 : 0); // when the wave reaches the buttons
+    },
+    changed(fresh) {
+      const b = $('b-egg'); b.hidden = !save.egg.found; b.classList.toggle('on', eggs.on);
+      if (fresh) { b.classList.remove('hatch'); void b.offsetWidth; b.classList.add('hatch'); }
+    } });
+  $('b-egg').onclick = () => {
+    const b = $('b-egg'), gone = eggs.tap();
+    b.classList.remove('hatch', 'wobble'); void b.offsetWidth;
+    if (gone) $('b-sound').focus({ preventScroll: true }); else b.classList.add('wobble');
+  };
+  addEventListener('pointermove', (e) => { if (view.saying) view.look = { x: e.clientX, y: e.clientY, at: now() }; });
+
   /* ---------- Home ---------- */
   function home() {
-    closeSheet(); stopClock(); tut.stop(); news.stop();
+    eggs.quiet(); closeSheet(); stopClock(); tut.stop(); news.stop();
     G.screen = body.dataset.screen = 'home'; G.board = null; body.dataset.mode = 'classic'; music();
     const pal = HF.paletteFor(save.level);
     paint(pal);
@@ -54,11 +76,11 @@
     ], null, pal, 'home');
     $('h-play').textContent = save.level > 1 ? 'Play level ' + save.level : 'Play';
   }
-  setInterval(() => { if (G.screen === 'home' && !document.hidden) view.turn(Math.floor(Math.random() * 7)); }, 2200);
+  setInterval(() => { if (G.screen === 'home' && !document.hidden && now() > eggs.busy && now() > eggs.at + 1500) view.turn(Math.floor(Math.random() * 7)); }, 2200);
 
   /* ---------- Starting a board ---------- */
   function begin(level, pal, screen) {
-    tut.stop(); news.stop();
+    eggs.quiet(); tut.stop(); news.stop();
     G.screen = body.dataset.screen = 'play'; body.dataset.mode = G.mode; music();
     closeSheet();
     G.level = level; G.board = new HF.Board(level); G.past = []; G.lost = false;
@@ -75,7 +97,7 @@
   // Level 0. Leaves room above and below the board for the balloons.
   function tutorial() {
     G.mode = 'classic'; G.n = 0; G.dev = false; stopClock(); save.welcomed = true; store();
-    begin(tut.level, HF.PALETTES[0], 'tutorial');
+    begin(tut.level, HF.paletteFor(1), 'tutorial');
     $('t-main').textContent = 'Level 0'; $('t-sub').textContent = 'Tutorial';
     caption(''); $('tools').hidden = true; $('b-skip').hidden = false;
     tut.start(); tut.show(G.readyAt - now() + 250);
@@ -138,9 +160,10 @@
     G.mode = 'countdown'; G.dev = false; G.time = T.start; G.b = 0; G.folds = 0; G.seed = Math.floor(Math.random() * 1e9);
     nextBoard();
   }
+  const countdownLevel = () => 1 + (G.b - 1) * 3 + (save.level - 1); // whose colours this board has
   function nextBoard() {
     G.b++;
-    begin(HF.generate(sized(HF.countdownSpec(G.b)), G.seed + G.b), HF.paletteFor(1 + (G.b - 1) * 3 + (save.level - 1)));
+    begin(HF.generate(sized(HF.countdownSpec(G.b)), G.seed + G.b), HF.paletteFor(countdownLevel()));
     caption(''); $('t-sub').textContent = 'Board ' + G.b;
     startClock();
   }
@@ -202,12 +225,13 @@
   }
 
   function cleared(m, land) {
-    HF.audio.win(); caption('');
     const t = G.board.tiles[m.b], board = G.board;
     const gold = ringOn() && m.b === G.level.goal; // the last fold landed on the ringed tile
-    if (G.mode === 'classic') view.finish(G.level.goal, 'Level ' + G.n, gold ? 'PERFECT' : 'CLEARED', land + 200, 700);
-    if (gold) { view.win(land + 900); HF.audio.ring(); }
-    setTimeout(() => view.board === board && view.celebrate(t.q, t.r, gold), land + 200);
+    const auto = gold && save.auto && HF.autoNext(G.n), pace = view.pace = auto ? auto.pace : 1;
+    HF.audio.win(pace); caption('');
+    if (G.mode === 'classic') view.finish(G.level.goal, 'Level ' + G.n, gold ? 'PERFECT' : 'CLEARED', land + 200 / pace, 700 / pace);
+    if (gold) { view.win(land + 900 / pace); HF.audio.ring(pace); }
+    setTimeout(() => view.board === board && view.celebrate(t.q, t.r, gold), land + 200 / pace);
     if (G.mode === 'countdown') {
       addTime(T.board);
       setTimeout(() => { if (G.board === board && G.mode === 'countdown' && G.screen === 'play') nextBoard(); }, land + 700);
@@ -231,6 +255,13 @@
     $('b-next').textContent = G.n === 0 ? 'Play level ' + save.level : nextPal !== view.pal ? 'On to ' + nextPal.name : 'Next level';
     $('won').hidden = false;
     $('b-next').focus({ preventScroll: true });
+    if (auto) setTimeout(() => goOn(board), land + auto.wait * 1000);
+  }
+  // The next level by itself, unless the player already left. Waits while a menu is open or the game is out of sight.
+  function goOn(board) {
+    if (G.board !== board || G.screen !== 'play' || !save.auto) return;
+    if (!$('overlay').hidden || document.hidden) return setTimeout(() => goOn(board), 500);
+    $('b-next').click();
   }
 
   function undo(times) {
@@ -295,7 +326,7 @@
   const cv = view.cv;
   cv.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary) return;
-    if (G.screen === 'home') { const i = view.hit(e.clientX, e.clientY); if (i >= 0) { view.turn(i); HF.audio.fold(i, 0.2); } return; }
+    if (G.screen === 'home') { const i = view.hit(e.clientX, e.clientY); if (i >= 0) { view.look = { x: e.clientX, y: e.clientY, at: now() }; eggs.press(i, view.tiles[i].letter); } return; }
     if (over() || !$('overlay').hidden) return;
     view.cursor = -1;
     press = { i: view.hit(e.clientX, e.clientY), x: e.clientX, y: e.clientY, id: e.pointerId };
@@ -335,6 +366,10 @@
     const k = e.key.toLowerCase();
     if (k === 't') return tunePanel();
     if (!$('overlay').hidden) { if (k === 'escape' && !$('sheet').dataset.stay) closeSheet(); return; }
+    if (G.screen === 'home') { // the title can be typed too
+      const i = e.repeat || k.length > 1 ? -1 : view.tiles.findIndex((t) => t.letter === k.toUpperCase());
+      if (i >= 0) eggs.press(i, view.tiles[i].letter);
+    }
     if (G.screen !== 'play') return;
     if (news.on) { if (k === 'escape') news.next(); return; }
     if (k === 'escape') return home();
@@ -349,6 +384,7 @@
   let opener = null;
   function sheet(html, canClose) {
     if ($('overlay').hidden) opener = document.activeElement;
+    eggs.quiet();
     $('sheet').innerHTML = html; $('sheet').dataset.stay = canClose === false ? '1' : '';
     $('overlay').hidden = false;
     const f = $('sheet').querySelector('.primary, [autofocus], button:not(:disabled)'); if (f) f.focus({ preventScroll: true });
@@ -357,25 +393,29 @@
   const bar = (title) => `<div class="bar"><button class="icon" data-do="close" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.500 5 8 12l6.500 7"/></svg></button><h2>${title}</h2></div>`;
   function closeSheet() {
     if ($('overlay').hidden) return;
-    $('overlay').hidden = true;
+    $('overlay').hidden = true; paint(view.pal);
     // An element of this very level was switched on or off: deal the level again.
     if ($('sheet').querySelector('.set') && G.screen === 'play' && G.mode === 'classic' && $('sheet').dataset.level !== HF.elementsAt(G.n)) { $('sheet').innerHTML = ''; return classic(G.n, G.dev); }
     if (opener && opener.isConnected) opener.focus({ preventScroll: true }); }
 
-  function levels(ch) {
-    const pal = HF.paletteFor(ch * 10 + 1), maxCh = Math.floor((save.level - 1) / 10);
+  /* The level picker shows one biome (ten levels, one palette) at a time and takes
+     on its colours. Back is a button here: a third arrow next to the two for the
+     biomes was confusing. closeSheet puts the colours of the screen underneath back. */
+  function levels(b) {
+    const pal = HF.paletteFor(b * 10 + 1), last = Math.floor((save.level - 1) / 10);
+    paint(pal);
     const cell = (i) => {
-      const n = ch * 10 + i, open = n <= save.level, c = pal.tiles[i % 5];
-      return `<button data-level="${n}" ${open ? '' : 'disabled'} aria-label="Level ${n}${n < save.level ? ', cleared' : ''}${save.rings[n] ? ', gold ring' : ''}"
+      const n = b * 10 + i, open = n <= save.level, c = pal.tiles[i % 5];
+      return `<button data-level="${n}" ${open ? '' : 'disabled'} aria-label="Level ${n}${!n ? ', tutorial' : n < save.level ? ', cleared' : ''}${save.rings[n] ? ', gold ring' : ''}"
         class="${n === save.level ? 'now' : save.rings[n] && !HF.off.G ? 'gold' : ''}"
         style="${n < save.level ? `--a:${c};--b:${HF.shade(c)};--c:${HF.over(c)}` : '--a:var(--cell);--b:var(--cell)'}"><span>${n}</span></button>`;
     };
     const row = (a, b) => '<div>' + Array.from({ length: b - a + 1 }, (_, i) => cell(a + i)).join('') + '</div>';
-    sheet(`<div class="chapter"><button class="icon" data-ch="${ch - 1}" ${ch ? '' : 'style="visibility:hidden"'} aria-label="Previous ten"><svg viewBox="0 0 24 24"><path d="M14.500 5 8 12l6.500 7"/></svg></button>
-      <h2>${pal.name}</h2><button class="icon" data-ch="${ch + 1}" ${ch < maxCh ? '' : 'style="visibility:hidden"'} aria-label="Next ten"><svg viewBox="0 0 24 24"><path d="M9.500 5 16 12l-6.500 7"/></svg></button></div>
-      <div class="comb">${row(1, 3)}${row(4, 7)}${row(8, 10)}</div>
+    sheet(`<div class="bar"><h2>Levels</h2></div><div class="biome"><button class="icon" data-biome="${b - 1}" ${b ? '' : 'style="visibility:hidden"'} aria-label="Previous biome"><svg viewBox="0 0 24 24"><path d="M14.500 5 8 12l6.500 7"/></svg></button>
+      <h3 aria-live="polite">${HF.biomeFor(b * 10 + 1).name}</h3><button class="icon" data-biome="${b + 1}" ${b < last ? '' : 'style="visibility:hidden"'} aria-label="Next biome"><svg viewBox="0 0 24 24"><path d="M9.500 5 16 12l-6.500 7"/></svg></button></div>
+      <div class="comb">${b ? row(1, 3) + row(4, 7) + row(8, 10) : row(0, 3) + row(4, 6) + row(7, 10)}</div>
       ${HF.off.G ? '' : `<p>Gold rings: ${Object.keys(save.rings).length} of ${save.level - 1} cleared levels.<br>Replay a level to earn its ring.</p>`}
-      <div class="row"><button class="btn small" data-do="tutorial">Level 0: tutorial</button><button class="btn small" data-do="close">Close</button></div>`);
+      <button class="btn small back" data-do="close">Back</button>`);
   }
 
   function how() {
@@ -431,6 +471,8 @@
       <fieldset><legend>Display</legend>
         ${box('numbers', save.numbers, 'Numbers', 'Every colour gets a number, so you don’t need to tell the colours apart.')}
         ${box('motion', save.motion, 'Animations', 'Turn off for less movement.')}</fieldset>
+      <fieldset><legend>Levels</legend>
+        ${box('auto', save.auto, 'Start the next level by itself', 'After a perfect level, so when you earn the gold ring.')}</fieldset>
       <fieldset><legend>Elements</legend>
         ${box('off-L', !HF.off.L, 'Locks', 'Tiles that wait for another colour to be gone.')}
         ${box('off-S', !HF.off.S, 'Seams', 'Walls that no fold can cross.')}
@@ -444,7 +486,7 @@
   $('sheet').addEventListener('change', (e) => {
     const k = e.target.dataset.set, on = e.target.checked; if (!k) return;
     if (k.startsWith('off-')) { if (on) delete save.off[k[4]]; else save.off[k[4]] = 1; }
-    else if (k !== 'numbers' && k !== 'motion' && !save.sound) { // everything was muted: only bring back what was asked for
+    else if (!['numbers', 'motion', 'auto'].includes(k) && !save.sound) { // everything was muted: only bring back what was asked for
       save.sound = true; save.fx = save.musicMenu = save.musicPlay = false; save[k] = on;
     } else save[k] = on;
     store(); toggles();
@@ -495,8 +537,12 @@
   $('caption').onclick = (e) => { if (e.target.dataset.rewind !== undefined) undo(G.rewind); };
   $('overlay').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.level) classic(+b.dataset.level);
-    else if (b.dataset.ch) levels(+b.dataset.ch);
+    if (b.dataset.level) { if (+b.dataset.level) classic(+b.dataset.level); else tutorial(); }
+    else if (b.dataset.biome) { // stay on the arrow, or on the other one at either end
+      const from = +$('sheet').querySelector('[data-biome]').dataset.biome + 1, to = +b.dataset.biome; levels(to);
+      const [prev, next] = $('sheet').querySelectorAll('[data-biome]');
+      ((to > from ? next : prev).style.visibility ? (to > from ? prev : next) : to > from ? next : prev).focus({ preventScroll: true });
+    }
     else if (b.dataset.do === 'close') closeSheet();
     else if (b.dataset.do === 'tutorial') tutorial();
     else if (b.dataset.do === 'no-tutorial') { save.welcomed = true; store(); closeSheet(); }
@@ -510,8 +556,8 @@
     if (G.screen !== 'play') return false;
     $('b-home').click(); return true;
   };
-  Object.assign(G, { sheet, tut, news, tutorial, classic, countdown, home, save, choose, doFold, hint, undo });
-  toggles(); home();
+  Object.assign(G, { eggs, sheet, tut, news, tutorial, classic, countdown, home, save, choose, doFold, hint, undo });
+  eggs.changed(); toggles(); home();
   if (!save.welcomed && save.level === 1) welcome();
   if (/[?&]tune\b/.test(location.search)) tunePanel();
   if (document.fonts) document.fonts.load("700 40px 'Chakra Petch'").then(() => view.poke());

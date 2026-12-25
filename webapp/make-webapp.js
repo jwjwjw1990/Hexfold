@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..'), out = path.join(__dirname, 'hexfold');
 const FILES = ['css/style.css', 'fonts/chakra-petch-600.woff2', 'fonts/chakra-petch-700.woff2', 'fonts/OFL.txt',
-  'src/config.js', 'src/core.js', 'src/audio.js', 'src/render.js', 'src/tutorial.js', 'src/intro.js', 'src/game.js'];
+  'src/config.js', 'src/core.js', 'src/audio.js', 'src/render.js', 'src/tutorial.js', 'src/intro.js', 'src/eggs.js', 'src/game.js'];
 const ICONS = ['icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 fs.rmSync(out, { recursive: true, force: true });

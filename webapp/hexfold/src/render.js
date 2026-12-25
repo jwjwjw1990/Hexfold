@@ -70,8 +70,8 @@
 
   // The gold ring, around the cells where the last fold should land.
   const GOLD = '#FFC531';
-  // A missed ring falls apart: how long it stays whole, and when each side then lets go (seconds).
-  const HOLD = 1, LOOSE = [0.1, 0.42, 0.62, 0.5, 0.2, 0];
+  // A missed ring falls apart: how long it stays whole, the speed of the fall, and when each side lets go (seconds).
+  const HOLD = 0.6, FALL = 1.5, LOOSE = [0.1, 0.42, 0.62, 0.5, 0.2, 0].map((s) => s / FALL);
   function ring(c, x, y, r, width) {
     c.beginPath(); poly(c, x, y, r, ALL); c.strokeStyle = GOLD; c.lineWidth = width; c.lineJoin = 'round'; c.stroke();
   }
@@ -117,9 +117,20 @@
     }
     if (o.numbers) number(c, x, y - r * 0.47 * k, r * (0.78 - 0.2 * k), t.color, ink);
     if (t.way >= 0) arrows(c, x, y, r, t.way, over(col), o.numbers);
+    if (t.eyes) googly(c, x, y, r, t.eyes, pal);
     if (t.letter) {
       c.fillStyle = over(col); c.font = `700 ${r * 0.98}px 'Chakra Petch', sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
       c.fillText(t.letter, x, y + r * 0.35);
+    }
+  }
+
+  // Googly eyes. e: {x, y} = where they look (-1 to 1), open = 0..1
+  function googly(c, x, y, r, e, pal) {
+    for (const side of [-1, 1]) {
+      c.save(); c.translate(x + side * r * 0.34, y - r * 0.04); c.scale(1, Math.max(0.07, e.open));
+      c.beginPath(); c.arc(0, 0, r * 0.29, 0, 7); c.fillStyle = '#FFFFFF'; c.fill();
+      c.beginPath(); c.arc(e.x * r * 0.13, e.y * r * 0.13, r * 0.145, 0, 7); c.fillStyle = pal.line; c.fill();
+      c.restore();
     }
   }
 
@@ -131,6 +142,7 @@
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
   const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t));
   const out = (t) => 1 - Math.pow(1 - t, 3);
+  const bump = (t) => (t <= 0 || t >= 1 ? 0 : Math.sin(Math.PI * t)); // up and down again
 
   /* Room kept free above and below the board, per screen. Low windows (or a page
      that is zoomed in) get tighter bars, see the matching rules in style.css. */
@@ -149,6 +161,7 @@
       this.view = { S: 60, x: 0, y: 0 }; this.from = null;
       this.tiles = []; this.board = null; this.screen = 'home'; this.word = null; this.spots = null;
       this.sel = -1; this.cursor = -1; this.hint = null; this.numbers = false;
+      this.pace = 1; // speed of the ending, see HF.AUTO_NEXT
       this.goal = []; this.prize = null; this.endAt = 0; // ringed tile, the trophy once won, moment of clearing
       this.fx = []; this.until = 0; this.dirty = true; this.focus = -1; // cell in the middle once the level is cleared
       const loop = (now) => { requestAnimationFrame(loop); if (this.dirty || now < this.until) { this.dirty = now < this.until || !!this.hint || (!!this.prize && !calm.matches); this.draw(now); } };
@@ -205,7 +218,7 @@
       this.first = Math.min(...tiles.map((t) => t.color)); // for wild tiles
       this.tiles = tiles; this.board = board; this.screen = screen; this.pads = this.room();
       this.sel = this.cursor = -1; this.hint = null; this.fx = [];
-      this.goal = []; this.prize = null; this.endAt = 0; this.focus = -1; this.word = null; this.spots = null;
+      this.goal = []; this.prize = null; this.endAt = 0; this.focus = -1; this.word = null; this.spots = null; this.saying = null;
       this.view = this.fit();
       const wait = this.wave ? 450 : 150;
       let last = 0;
@@ -238,6 +251,57 @@
     spot(list) { if (!list && !this.spots) return; this.spots = list; this.spotAt = performance.now(); this.poke(350); }
     shake(i, dir) { this.fx.push({ type: 'shake', i, dir, t0: performance.now() }); this.poke(300); }
     turn(i) { if (calm.matches) return; this.fx.push({ type: 'turn', i, t0: performance.now() }); this.poke(800); }
+
+    /* ---------- Easter egg, see eggs.js ---------- */
+    hop(i) { this.fx.push({ type: 'hop', i, t0: performance.now(), dur: calm.matches ? 0 : 480 }); this.poke(500); }
+    // A title tile lights up and dips, and may send a ripple of its colour through the grid.
+    beat(i, delay, wave) {
+      const t0 = performance.now() + delay;
+      this.fx.push({ type: 'beat', i, t0, dur: 600 });
+      if (wave && !calm.matches) this.fx.push({ type: 'ripple', of: i, t0, dur: 1600 });
+      this.poke(delay + (wave ? 1650 : 650));
+    }
+    // One big ripple in all colours, from the title to the corners of the screen.
+    drop(delay) {
+      if (calm.matches) return;
+      this.fx.push({ type: 'drop', t0: performance.now() + delay, dur: 2300 }); this.poke(delay + 2350);
+    }
+    /* The title says something else for a few seconds: seven characters, @ = eyes.
+       Returns how long it takes. */
+    say(text) {
+      this.saying = { text, t0: performance.now(), dur: 6400 }; this.poke(6500);
+      return 6400;
+    }
+    calmDown() { this.saying = null; this.fx = this.fx.filter((f) => !['beat', 'ripple', 'hop', 'drop'].includes(f.type) || f.t0 <= performance.now()); this.poke(1700); }
+    // Other colours, spreading from tile i (-1 = from the middle).
+    recolour(pal, i) {
+      if (pal === this.pal) return;
+      if (!calm.matches) { this.wave = { from: this.pal, t0: performance.now(), dur: 1300, at: i, tiles: true }; this.poke(1350); }
+      this.pal = pal; this.poke();
+    }
+    // How far the wave of new colours has got at (x, y), 0..1.
+    passed(x, y, t) {
+      const at = this.wave.at >= 0 && this.tiles[this.wave.at], [ox, oy] = at ? this.pos(at.q, at.r) : [this.W / 2, this.H / 2];
+      const far = Math.hypot(Math.max(ox, this.W - ox), Math.max(oy, this.H - oy));
+      return clamp01((t * 1.35 - Math.hypot(x - ox, y - oy) / far) / 0.35);
+    }
+    /* What title tile i shows while the title says something: its character, how
+       far it is turned, and its height above its place. */
+    spoken(i, now, x, y, R) {
+      const w = this.saying, t = (now - w.t0) / 1000, end = w.dur / 1000;
+      const a = calm.matches ? 1 : clamp01((t - i * 0.11) / 0.42), b = calm.matches ? 0 : clamp01((t - end + 1.1 - i * 0.09) / 0.42);
+      if (a < 0.5 || b >= 0.5) return { k: Math.abs(Math.cos(Math.PI * (a < 1 ? a : b))) };
+      const ch = w.text[i], s = { k: Math.abs(Math.cos(Math.PI * (a < 1 ? a : b))), up: calm.matches ? 0 : 0.36 * R * bump((t - 1.7 - i * 0.09) / 0.45), color: [1, 2, 3, 2, 3, 1, 0][i], letter: ch };
+      if (ch === '@') {
+        // Look at the mouse or the last touch; when that is still for a while, look around.
+        const seen = this.look && now - this.look.at < 1500, g = Math.floor(t / 0.9 + i * 0.13) * 2.4;
+        let dx = seen ? this.look.x - x : Math.cos(g) * R, dy = seen ? this.look.y - y : Math.sin(g) * R;
+        const h = Math.hypot(dx, dy) || 1, f = Math.min(1, h / (R * 0.7)) / h;
+        s.letter = ''; if (i === 6) s.color = 3;
+        s.eyes = { x: calm.matches ? 0 : dx * f, y: calm.matches ? 0 : dy * f, open: calm.matches ? 1 : 1 - Math.max(bump((t - 1.4 - i * 0.05) / 0.17), bump((t - 2.9 - i * 0.12) / 0.17), bump((t - 4.4) / 0.17)) };
+      }
+      return s;
+    }
     win(delay) { this.prize = { t0: performance.now() + (calm.matches ? 0 : delay) }; this.poke(delay + 100); }
 
     /* Cleared, but not on the ring: the trophy shows briefly, then its six sides
@@ -248,12 +312,12 @@
       return LOOSE.map((s) => delay / 1000 + HOLD + s).sort((a, b) => a - b);
     }
     fallApart(c, now) {
-      const t = (now - this.prize.t0) / 1000, LIFE = 0.85; if (t < 0) return;
-      if (t >= HOLD + Math.max(...LOOSE) + LIFE) { this.prize = null; return; }
+      const t = (now - this.prize.t0) / 1000, LIFE = 0.85; if (t < 0) return; // LIFE and q: seconds at normal speed
+      if (t >= HOLD + Math.max(...LOOSE) + LIFE / FALL) { this.prize = null; return; }
       const { x, y, r } = this.trophySize(out(clamp01(t / 0.5))); if (r < 1) return;
       const tone = (k) => (k < 3 ? shade(GOLD) : GOLD); // the tiles' dark and light half
       for (let k = 0; k < 6; k++) {
-        const q = Math.max(0, t - HOLD - LOOSE[k]), size = 1 - q / LIFE; if (size <= 0) continue;
+        const q = Math.max(0, t - HOLD - LOOSE[k]) * FALL, size = 1 - q / LIFE; if (size <= 0) continue;
         const A = V[k], B = V[(k + 1) % 6], mx = (A[0] + B[0]) * 0.41, my = (A[1] + B[1]) * 0.41; // middle of this side
         const spin = Math.cos(q * 7), ang = Math.atan2(B[1] - A[1], B[0] - A[0]);
         squash(c, x + mx * (1 + q * 0.35) * r, y + (my + 3.1 * q * q) * r, ang + Math.PI / 2, spin, () => {
@@ -285,7 +349,7 @@
     }
     trophySize(grow) { const { S, x, y } = this.closing(); return { x, y, r: S / 0.64 * grow }; }
     cheer(c, now, S) {
-      const t = (now - this.word.t0) / 1000, g = this.tiles[this.focus]; if (t < 0) return;
+      const t = (now - this.word.t0) / 1000 * this.pace, g = this.tiles[this.focus]; if (t < 0) return;
       const [tx, ty] = this.pos(g.q + 1, g.r - 2);
       c.globalAlpha = clamp01(t / 0.3); c.fillStyle = this.pal.ink; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
       c.font = `700 ${Math.max(20, S * 0.7)}px 'Chakra Petch', sans-serif`; c.fillText(this.word.title, tx, ty - S * 1.4); c.globalAlpha = 1;
@@ -301,7 +365,7 @@
        one lap, so the last frame of a lap runs seamlessly into the first. */
     trophy(c, now) {
       const LAP = 3.2, t = (now - this.prize.t0) / 1000; if (t < 0 && !calm.matches) return;
-      const grow = calm.matches ? 1 : out(clamp01(t / 0.5));
+      const grow = calm.matches ? 1 : out(clamp01(t * this.pace / 0.5));
       const { x, y, r } = this.trophySize(grow);
       if (r < 1) return;
       // One outline per half, so no hairlines show between the sides.
@@ -325,7 +389,7 @@
       const now = performance.now();
       for (let q = -12; q <= 12; q++) for (let r = -9; r <= 9; r++) {
         const d = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)); if (d > 9) continue;
-        this.fx.push({ type: 'flash', q: q0 + q, r: r0 + r, color: gold && d % 2 ? GOLD : this.pal.tiles[4 - d % 5], t0: now + d * 60, dur: 520, k: 1 - d / 11 });
+        this.fx.push({ type: 'flash', q: q0 + q, r: r0 + r, color: gold && d % 2 ? GOLD : this.pal.tiles[4 - d % 5], t0: now + d * 60 / this.pace, dur: 520 / this.pace, k: 1 - d / 11 });
       }
       this.poke(1200);
     }
@@ -349,6 +413,8 @@
         const [x, y] = this.pos(f.q, f.r);
         c.globalAlpha = f.k; hexagon(c, x, y, R * Math.sin(Math.PI * t), f.color); c.globalAlpha = 1;
       }
+      if (this.saying && now - this.saying.t0 >= this.saying.dur) this.saying = null;
+      this.ripples(c, now, S, R);
 
       const b = this.board;
       // The selected tile, and every neighbour it could fold onto. All of them
@@ -411,10 +477,40 @@
       this.one(c, i, now, S * (k - 0.085));
     }
 
+    // The big ripple: every cell runs through the colours, light to deep, as the front passes, and then fades.
+    wash(c, f, now, S, R) {
+      const age = (now - f.t0) / 1000; if (age <= 0 || !this.tiles.length) return;
+      const at = this.tiles.map((t) => this.pos(t.q, t.r)), ox = at.reduce((s, p) => s + p[0], 0) / at.length, oy = at.reduce((s, p) => s + p[1], 0) / at.length;
+      const far = Math.hypot(Math.max(ox, this.W - ox), Math.max(oy, this.H - oy)), v = this.v, dx = S * R3, dy = S * 1.5, EACH = 0.11;
+      for (let r = Math.floor(-v.y / dy) - 1; r <= Math.ceil((this.H - v.y) / dy) + 1; r++)
+        for (let q = Math.floor(-v.x / dx - r / 2) - 1; q <= Math.ceil((this.W - v.x) / dx - r / 2) + 1; q++) {
+          const [x, y] = this.pos(q, r), e = age - 1.15 * Math.hypot(x - ox, y - oy) / far; // seconds since the front was here
+          if (e <= 0 || e >= 1.1) continue;
+          c.globalAlpha = 0.9 * clamp01(e / 0.06) * Math.pow(1 - e / 1.1, 1.3);
+          hexagon(c, x, y, R * (1 + 0.07 * bump(e / 0.3)), this.pal.tiles[Math.min(4, Math.floor(e / EACH))]);
+        }
+      c.globalAlpha = 1;
+    }
+    // Rings of colour that run outwards from a title tile over the empty cells.
+    ripples(c, now, S, R) {
+      for (const f of this.fx) if (f.type === 'drop') this.wash(c, f, now, S, R);
+      for (const f of this.fx) if (f.type === 'ripple' && this.tiles[f.of]) {
+        const age = (now - f.t0) / 1000, T = f.dur / 1000; if (age <= 0 || age >= T) continue;
+        const o = this.tiles[f.of], [ox, oy] = this.pos(o.q, o.r), front = age * 5.6, n = Math.ceil(front / 1.5) + 1;
+        c.fillStyle = this.pal.tiles[o.color];
+        for (let q = -n; q <= n; q++) for (let r = Math.max(-n, -q - n); r <= Math.min(n, -q + n); r++) {
+          const dx = R3 * (q + r / 2), dy = 1.5 * r, near = 1 - Math.abs(Math.hypot(dx, dy) - front) / 1.1; if (near <= 0) continue;
+          const x = ox + dx * S, y = oy + dy * S; if (x < -S || y < -S || x > this.W + S || y > this.H + S) continue;
+          c.globalAlpha = 0.7 * near * (1 - age / T); c.beginPath(); poly(c, x, y, R, ALL); c.fill();
+        }
+        c.globalAlpha = 1;
+      }
+    }
+
     one(c, i, now, R) {
-      const s0 = this.tiles[i], b = this.board; let [x, y] = this.pos(s0.q, s0.r);
-      const t = b ? { color: b.color[i], axis: b.axis[i], lock: s0.lock, way: b.way[i] } : s0;
-      const o = { numbers: this.numbers && !t.letter, locked: 0, first: this.first };
+      const s0 = this.tiles[i], b = this.board; let [x, y] = this.pos(s0.q, s0.r), pal = this.pal, lit = 0;
+      let t = b ? { color: b.color[i], axis: b.axis[i], lock: s0.lock, way: b.way[i] } : s0;
+      const o = { numbers: this.numbers && !s0.letter, locked: 0, first: this.first };
       if (t.lock >= 0) {
         const u = this.unlocked[i];
         o.locked = this.board && this.board.isLocked(i) ? 1 : u ? 1 - out(clamp01((now - u) / 380)) : 0;
@@ -423,10 +519,19 @@
       for (const f of this.fx) if (f.i === i) {
         const p = clamp01((now - f.t0) / (f.type === 'turn' ? 700 : 260));
         if (f.type === 'turn') k = Math.abs(Math.cos(Math.PI * ease(p)));
+        else if (f.type === 'hop') y -= R * 0.6 * bump((now - f.t0) / f.dur);
+        else if (f.type === 'beat') { const e = (now - f.t0) / f.dur; if (e >= 0) { lit = Math.max(lit, 1 - e); R *= 1 - 0.1 * bump(e * 2); } }
         else { const a = angle(f.dir), s = Math.sin(p * Math.PI * 3) * (1 - p) * R * 0.14; x += Math.cos(a) * s; y += Math.sin(a) * s; }
       }
-      if (k >= 1) tile(c, x, y, R, t, this.pal, o);
-      else if (k > 0.01) squash(c, x, y, angle(t.axis), k, () => tile(c, 0, 0, R, t, this.pal, o));
+      let turned = angle(t.axis);
+      if (this.saying && s0.letter) { const s = this.spoken(i, now, x, y, R); k *= s.k; turned = 0; if (s.color !== undefined) { t = Object.assign({}, t, s); y -= s.up; } }
+      if (this.wave && this.wave.tiles) { // turns over as the new colours come past
+        const s = Math.cos(Math.PI * ease(this.passed(x, y, clamp01((now - this.wave.t0) / this.wave.dur))));
+        if (s > 0) pal = this.wave.from; k *= Math.abs(s);
+      }
+      if (k >= 1) tile(c, x, y, R, t, pal, o);
+      else if (k > 0.01) squash(c, x, y, turned, k, () => tile(c, 0, 0, R, t, pal, o));
+      if (lit) { c.beginPath(); poly(c, x, y, R, ALL); c.globalAlpha = clamp01(lit); c.strokeStyle = pal.ink; c.lineWidth = R * 0.09; c.lineJoin = 'round'; c.stroke(); c.globalAlpha = 1; }
     }
 
     /* a rolls over the shared edge onto b; then they fold shut together and
@@ -461,7 +566,7 @@
       if (t >= 1) { this.wave = null; t = 1; }
       c.fillStyle = t < 1 ? mix(w.from.line, pal.line, t) : pal.line; c.fillRect(0, 0, this.W, this.H);
       if (!(v.S >= 4)) return; // never try to fill the screen with specks
-      const R = v.S * TILE, dx = v.S * R3, dy = v.S * 1.5, far = Math.hypot(this.W, this.H) / 2;
+      const R = v.S * TILE, dx = v.S * R3, dy = v.S * 1.5, ring = pal.tiles[3];
       const r0 = Math.floor(-v.y / dy) - 1, r1 = Math.ceil((this.H - v.y) / dy) + 1;
       c.beginPath();
       for (let r = r0; r <= r1; r++) {
@@ -469,9 +574,8 @@
         for (let q = q0; q <= q1; q++) {
           const x = v.x + dx * (q + r / 2), y = v.y + dy * r;
           if (t >= 1) { poly(c, x, y, R, ALL); continue; }
-          const d = Math.hypot(x - this.W / 2, y - this.H / 2) / far, k = clamp01((t * 1.35 - d) / 0.35);
-          const s = Math.cos(Math.PI * ease(k));
-          squash(c, x, y, angle(1), Math.max(0.02, Math.abs(s)), () => hexagon(c, 0, 0, R, s > 0 ? w.from.cell : k < 1 ? mix(pal.cell, pal.tiles[3], 1 - k) : pal.cell));
+          const k = this.passed(x, y, t), s = Math.cos(Math.PI * ease(k));
+          squash(c, x, y, angle(1), Math.max(0.02, Math.abs(s)), () => hexagon(c, 0, 0, R, s > 0 ? w.from.cell : k < 1 ? mix(pal.cell, ring, 1 - k) : pal.cell));
         }
       }
       if (t >= 1) { c.fillStyle = pal.cell; c.fill(); }
