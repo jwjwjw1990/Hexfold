@@ -70,6 +70,8 @@
 
   // The gold ring, around the cells where the last fold should land.
   const GOLD = '#FFC531';
+  // A missed ring falls apart: how long it stays whole, and when each side then lets go (seconds).
+  const HOLD = 1, LOOSE = [0.1, 0.42, 0.62, 0.5, 0.2, 0];
   function ring(c, x, y, r, width) {
     c.beginPath(); poly(c, x, y, r, ALL); c.strokeStyle = GOLD; c.lineWidth = width; c.lineJoin = 'round'; c.stroke();
   }
@@ -238,47 +240,38 @@
     turn(i) { if (calm.matches) return; this.fx.push({ type: 'turn', i, t0: performance.now() }); this.poke(800); }
     win(delay) { this.prize = { t0: performance.now() + (calm.matches ? 0 : delay) }; this.poke(delay + 100); }
 
-    /* Cleared, but not on the ring: the trophy shows briefly, then crumbles to
-       dust. Every grain knows its place on the ring (in ring sizes), when it lets
-       go and where the wind takes it. */
+    /* Cleared, but not on the ring: the trophy shows briefly, then its six sides
+       come loose one by one, tumble down and shrink away. Returns when each side
+       lets go, in seconds from now, so the sound can follow. */
     lose(delay) {
-      if (calm.matches) return;
-      const grains = [], inside = (x, y, R) => Math.abs(x) <= R * R3 / 2 && Math.abs(y) + Math.abs(x) / R3 <= R, d = 0.036;
-      for (let x = -0.9; x <= 0.9; x += d) for (let y = -1; y <= 1; y += d) {
-        if (!inside(x, y, 1 + d) || inside(x, y, 0.64 - d)) continue;
-        grains.push({ x, y, d, on: 0.95 + (x + 0.9) * 0.45 + (1 - y) * 0.1 + Math.random() * 0.5, life: 0.8 + Math.random() * 0.9,
-          vx: 0.35 + Math.random() * 0.9, vy: -0.15 - Math.random() * 0.75, wave: Math.random() * 6.3, light: Math.random() });
-      }
-      this.prize = { t0: performance.now() + delay, grains };
-      this.poke(delay + 4300);
+      if (!calm.matches) { this.prize = { t0: performance.now() + delay, lost: true }; this.poke(delay + 100); }
+      return LOOSE.map((s) => delay / 1000 + HOLD + s).sort((a, b) => a - b);
     }
-    dust(c, now) {
-      const t = (now - this.prize.t0) / 1000; if (t < 0) return;
+    fallApart(c, now) {
+      const t = (now - this.prize.t0) / 1000, LIFE = 0.85; if (t < 0) return;
+      if (t >= HOLD + Math.max(...LOOSE) + LIFE) { this.prize = null; return; }
       const { x, y, r } = this.trophySize(out(clamp01(t / 0.5))); if (r < 1) return;
-      const color = (g) => (g.x < 0 ? GOLD : shade(GOLD));
-      const still = [], loose = [];
-      for (const g of this.prize.grains) if (t < g.on) still.push(g); else if (t < g.on + g.life) loose.push(g);
-      if (!still.length && !loose.length) { this.prize = null; return; }
-      if (still.length) { // what is left of the ring keeps its clean outline
-        c.save(); c.beginPath(); poly(c, x, y, r, ALL); poly(c, x, y, r * 0.64, ALL); c.clip('evenodd');
-        for (const g of still) { c.fillStyle = color(g); c.fillRect(x + (g.x - g.d * 0.6) * r, y + (g.y - g.d * 0.6) * r, g.d * 1.25 * r, g.d * 1.25 * r); }
-        c.restore();
+      const tone = (k) => (k < 3 ? shade(GOLD) : GOLD); // the tiles' dark and light half
+      for (let k = 0; k < 6; k++) {
+        const q = Math.max(0, t - HOLD - LOOSE[k]), size = 1 - q / LIFE; if (size <= 0) continue;
+        const A = V[k], B = V[(k + 1) % 6], mx = (A[0] + B[0]) * 0.41, my = (A[1] + B[1]) * 0.41; // middle of this side
+        const spin = Math.cos(q * 7), ang = Math.atan2(B[1] - A[1], B[0] - A[0]);
+        squash(c, x + mx * (1 + q * 0.35) * r, y + (my + 3.1 * q * q) * r, ang + Math.PI / 2, spin, () => {
+          c.beginPath();
+          [[A, 1], [B, 1], [B, 0.64], [A, 0.64]].forEach(([p, e], n) => c[n ? 'lineTo' : 'moveTo']((p[0] * e - mx) * size * r, (p[1] * e - my) * size * r));
+          c.closePath(); c.fillStyle = tone(spin > 0 ? k : (k + 3) % 6); c.fill(); // the back has the other shade
+          if (!q) { c.strokeStyle = c.fillStyle; c.lineWidth = 0.8; c.lineJoin = 'round'; c.stroke(); } // no hairlines while it is whole
+        });
       }
-      for (const g of loose) {
-        const a = t - g.on, p = a / g.life, s = g.d * r * (1 - p * 0.65);
-        c.globalAlpha = 1 - p * p; c.fillStyle = g.light > 0.8 ? '#FFF3C9' : color(g);
-        c.fillRect(x + (g.x + g.vx * a * a + Math.sin(g.wave + a * 5) * 0.03 * a) * r - s / 2, y + (g.y + g.vy * a * a * 0.8 + Math.cos(g.wave + a * 4) * 0.04 * a) * r - s / 2, s, s);
-      }
-      c.globalAlpha = 1;
     }
     /* After clearing, the grid moves and zooms until the ringed cell sits in the
        middle, exactly filling the hole of the trophy. Two rows higher the word
-       CLEARED takes seven cells of the same grid. */
-    finish(i, title, delay, dur) {
+       (PERFECT or CLEARED) takes seven cells of the same grid. */
+    finish(i, title, word, delay, dur) {
       const now = performance.now();
       this.screen = 'cleared'; this.pads = this.room();
       this.from = calm.matches ? null : { v: this.view, t0: now + delay, dur };
-      this.word = { title, t0: calm.matches ? -1e9 : now + delay + dur - 60 };
+      this.word = { title, letters: [...word], t0: calm.matches ? -1e9 : now + delay + dur - 60 };
       this.focus = i; this.view = this.closeUp(); this.poke(delay + dur + 1200);
     }
     // Cell size and middle of the ring: title, letters and ring are 6.7 cells high.
@@ -296,7 +289,7 @@
       const [tx, ty] = this.pos(g.q + 1, g.r - 2);
       c.globalAlpha = clamp01(t / 0.3); c.fillStyle = this.pal.ink; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
       c.font = `700 ${Math.max(20, S * 0.7)}px 'Chakra Petch', sans-serif`; c.fillText(this.word.title, tx, ty - S * 1.4); c.globalAlpha = 1;
-      [...'CLEARED'].forEach((letter, i) => { // flips open one after another, with a little swing
+      this.word.letters.forEach((letter, i) => { // flips open one after another, with a little swing
         const p = clamp01((t - 0.1 - i * 0.07) / 0.42) - 1; if (p <= -1) return;
         const k = 1 + 2.4 * p * p * p + 1.4 * p * p, [x, y] = this.pos(g.q - 2 + i, g.r - 2);
         squash(c, x, y, 0, Math.max(0.01, k), () => tile(c, 0, 0, S * TILE, { color: [0, 1, 2, 3, 2, 1, 0][i], axis: 0, lock: -1, way: -1, letter }, this.pal, {}));
@@ -408,7 +401,7 @@
         c.globalAlpha = 0.62 * (calm.matches ? 1 : clamp01((now - this.spotAt) / 280)); c.fillStyle = pal.line; c.fill('evenodd'); c.globalAlpha = 1;
       }
       if (this.word) this.cheer(c, now, S);
-      if (this.prize) { if (this.prize.grains) this.dust(c, now); else this.trophy(c, now); }
+      if (this.prize) { if (this.prize.lost) this.fallApart(c, now); else this.trophy(c, now); }
     }
 
     // A tile inside its gold ring, k = size of the ring.

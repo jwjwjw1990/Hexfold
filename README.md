@@ -49,7 +49,8 @@ Press **T** (or open `index.html?tune`) for live sliders. Your values are rememb
 
 The generator grows every level from one pair of tiles. One of the two is outlined in gold. If the player's very last fold
 lands on it, the level's gold ring is earned and shown in the level menu. It can always be earned, because the
-level's own solution ends there. Clear a level without it and the ring crumbles to dust. Undo is allowed. Hints only help to clear the board, they do not aim for the ring.
+level's own solution ends there. The end screen then says PERFECT;
+in every other case it says CLEARED and the ring falls apart. Undo is allowed. Hints only help to clear the board, they do not aim for the ring.
 
 ## When elements appear
 
@@ -83,5 +84,8 @@ to be signed with the same key.
 
 `webapp/hexfold` is the version to put online: no dev menu, installable on the home screen, works offline. Upload that
 whole folder to a static host with https, such as Netlify. `node webapp/make-webapp.js` makes it again after changes.
+
+On GitHub, `.github/workflows/pages.yml` does both by itself after every push to `main` (Settings > Pages > Source: GitHub
+Actions has to be chosen once).
 
 The Chakra Petch font in `fonts/` is under the SIL Open Font License.

@@ -53,7 +53,7 @@
   A.unlock = () => ready() && [5, 7, 9].forEach((n, i) => tone(note(n), 0.25 + i * 0.06, 0.3, 0.08));
   A.win = () => ready() && [5, 7, 8, 10, 12].forEach((n, i) => tone(note(n), 0.3 + i * 0.08, 0.5, 0.1));
   A.ring = () => ready() && [10, 12, 13, 15, 17].forEach((n, i) => tone(note(n), 0.95 + i * 0.07, 0.7, 0.07));
-  A.dust = () => ready() && [9, 8, 7, 5, 4, 2].forEach((n, i) => tone(note(n), 1.2 + i * 0.2, 0.7, 0.035, 'sine')); // the ring blowing away
+  A.apart = (times) => ready() && [9, 8, 7, 5, 4, 2].forEach((n, i) => tone(note(n), times[i], 0.7, 0.035, 'sine')); // the sides of the ring coming loose
   A.over = () => ready() && [5, 3, 1, 0].forEach((n, i) => tone(note(n), i * 0.13, 0.4, 0.1));
   A.tick = () => ready() && tone(880, 0, 0.04, 0.05, 'square');
 
