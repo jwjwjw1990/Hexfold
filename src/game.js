@@ -205,7 +205,7 @@
     HF.audio.win(); caption('');
     const t = G.board.tiles[m.b], board = G.board;
     const gold = ringOn() && m.b === G.level.goal; // the last fold landed on the ringed tile
-    if (G.mode === 'classic') view.finish(G.level.goal, 'Level ' + G.n, land + 200, 700);
+    if (G.mode === 'classic') view.finish(G.level.goal, 'Level ' + G.n, gold ? 'PERFECT' : 'CLEARED', land + 200, 700);
     if (gold) { view.win(land + 900); HF.audio.ring(); }
     setTimeout(() => view.board === board && view.celebrate(t.q, t.r, gold), land + 200);
     if (G.mode === 'countdown') {
@@ -222,9 +222,9 @@
     $('tools').hidden = true;
     if (tut.on) { tut.stop(); $('b-skip').hidden = true; }
     const had = !G.dev && save.rings[G.n];
-    if (ringOn() && !gold && !had) { view.lose(land + 900); HF.audio.dust(); }
+    if (ringOn() && !gold) HF.audio.apart(view.lose(land + 900));
     $('chain').hidden = true;
-    caption(`Level ${G.n} cleared!`); $('caption').classList.add('sr'); // the board shows it, this is for screen readers
+    caption(`Level ${G.n}${gold ? ', perfect' : ' cleared'}!`); $('caption').classList.add('sr'); // the board shows it, this is for screen readers
     $('title').hidden = true;
     $('b-retry').hidden = gold || had || !!HF.off.G;
     const nextPal = HF.paletteFor(G.n + 1);
@@ -353,6 +353,8 @@
     $('overlay').hidden = false;
     const f = $('sheet').querySelector('.primary, [autofocus], button:not(:disabled)'); if (f) f.focus({ preventScroll: true });
   }
+  // Title bar with the page's one back button. It stays put while the page scrolls.
+  const bar = (title) => `<div class="bar"><button class="icon" data-do="close" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.500 5 8 12l6.500 7"/></svg></button><h2>${title}</h2></div>`;
   function closeSheet() {
     if ($('overlay').hidden) return;
     $('overlay').hidden = true;
@@ -377,7 +379,7 @@
   }
 
   function how() {
-    sheet(`<h2>How to play</h2><ul class="how">
+    sheet(`${bar('How to play')}<ul class="how">
       <li><canvas></canvas><span>Fold a tile onto a neighbour of the same colour. They become one tile of the next colour.</span></li>
       <li><canvas></canvas><span>Only the last colour disappears. Clear the whole board to win.</span></li>
       <li><canvas></canvas><span>The tile you fold onto stays, so the direction matters. A tile left without a match is stuck.</span></li>
@@ -387,7 +389,7 @@
       <li data-el="W"><canvas></canvas><span>A wild tile matches any colour except another wild. Waste it and the level may be lost.</span></li>
       <li data-el="G"><canvas></canvas><span>Let your very last fold land on the tile with the gold outline to earn the level’s gold ring.</span></li></ul>
       <p>Tap two tiles, or swipe one onto the other.</p>
-      <div class="row"><button class="btn primary" data-do="close">Got it</button><button class="btn" data-do="tutorial">Play the tutorial</button></div>`);
+      <button class="btn" data-do="tutorial">Play the tutorial</button>`);
     // [column, colour, outlined, lock]; '>' = arrow; colour -1 = empty cell
     const pal = view.pal, demo = [
       [[0, 0, 1], [1, 0, 1], '>', [2.7, 1]],
@@ -421,7 +423,7 @@
   /* ---------- Settings ---------- */
   function settings() {
     const box = (key, on, label, note) => `<label><span>${label}</span><input type="checkbox" data-set="${key}" ${on ? 'checked' : ''}>${note ? `<small>${note}</small>` : ''}</label>`;
-    sheet(`<h2>Settings</h2><div class="set">
+    sheet(`${bar('Settings')}<div class="set">
       <fieldset><legend>Sound</legend>
         ${box('fx', save.sound && save.fx, 'Sound effects')}
         ${box('musicMenu', save.sound && save.musicMenu, 'Music in the menu')}
@@ -435,8 +437,7 @@
         ${box('off-O', !HF.off.O, 'Arrow tiles', 'Tiles that only fold in two directions.')}
         ${box('off-W', !HF.off.W, 'Wild tiles', 'Tiles that match any colour.')}
         ${box('off-G', !HF.off.G, 'Gold ring', 'The extra goal for your last fold. Rings you have are kept.')}
-        <p>This applies to all levels.${G.screen === 'play' && G.mode === 'classic' ? ' If it changes the level you are playing, that level starts again.' : ''}</p></fieldset></div>
-      <button class="btn primary" data-do="close">Done</button>`);
+        <p>This applies to all levels.${G.screen === 'play' && G.mode === 'classic' ? ' If it changes the level you are playing, that level starts again.' : ''}</p></fieldset></div>`);
     $('sheet').dataset.level = G.screen === 'play' && G.mode === 'classic' ? HF.elementsAt(G.n) : '';
     $('overlay').scrollTop = 0;
   }
