@@ -1,6 +1,6 @@
 /* Keeps a copy of the game on the device, so it also starts without internet.
    With internet the newest version is used; after 3 seconds of waiting the copy. */
-const CACHE = 'hexfold', FILES = ["./","manifest.webmanifest","css/style.css","fonts/chakra-petch-600.woff2","fonts/chakra-petch-700.woff2","src/config.js","src/core.js","src/audio.js","src/render.js","src/tutorial.js","src/intro.js","src/game.js","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png"];
+const CACHE = 'hexfold', FILES = ["./","manifest.webmanifest","css/style.css","fonts/chakra-petch-600.woff2","fonts/chakra-petch-700.woff2","src/config.js","src/core.js","src/audio.js","src/render.js","src/tutorial.js","src/intro.js","src/eggs.js","src/game.js","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png"];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

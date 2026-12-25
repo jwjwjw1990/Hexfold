@@ -47,6 +47,17 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #b-numbers { font-size: 15px; font-weight: 700; }
 #b-numbers[aria-pressed=true] { background: var(--ink); color: var(--line); }
 [data-screen=home] #b-numbers { display: none; }
+
+/* The easter egg: an outline when everything is normal, filled while something is on. */
+#b-egg svg { width: 25px; stroke-width: 1.8; overflow: visible; }
+#b-egg :is(.lit, .dim), #b-egg.on .shell { stroke: none; }
+#b-egg.on .lit { fill: var(--accent); } #b-egg.on .dim { fill: var(--accent-d); } #b-egg.on .zig { stroke: var(--ink); }
+#b-egg.hatch { animation: hatch .7s ease-out; }
+#b-egg.wobble svg { animation: wobble .45s ease-in-out; }
+@keyframes hatch { 0% { transform: scale(0); } 45% { transform: scale(1.3) rotate(-10deg); } 70% { transform: scale(.94) rotate(6deg); } }
+@keyframes wobble { 25% { transform: rotate(-14deg); } 60% { transform: rotate(10deg); } }
+@media (max-width: 620px) { [data-screen=play] #b-egg { display: none; } }
+
 /* Phones: sound is in the settings while playing, so the title keeps its room. */
 @media (max-width: 520px) { [data-screen=play] #b-sound { display: none; } }
 
@@ -97,7 +108,7 @@ body.calm #finger { display: none; }
 body:has(#overlay:not([hidden])) :is(#home, #top, #bottom, #guide, #intro) { visibility: hidden; }
 #sheet { margin: auto; width: min(100%, 460px); display: grid; gap: 20px; justify-items: center; text-align: center; }
 #sheet h2 { font-size: 40px; font-weight: 700; line-height: 1.1; }
-/* Settings and How to play: a title bar that stays in place, with the back arrow exactly where it is during play. */
+/* Settings, How to play and Levels: a title bar that stays in place. The back arrow is exactly where it is during play; Levels has a Back button instead. */
 #overlay:has(.bar) { --edge: 12px; --bar: calc(max(var(--edge), var(--safe-top)) + 60px); padding-top: 0; scroll-padding-top: var(--bar); }
 #sheet:has(.bar) { margin-top: 0; }
 .bar { position: sticky; top: 0; z-index: 2; width: 100%; height: var(--bar); padding: max(var(--edge), var(--safe-top)) 52px 12px; display: grid; place-items: center; background: var(--line); }
@@ -105,9 +116,11 @@ body:has(#overlay:not([hidden])) :is(#home, #top, #bottom, #guide, #intro) { vis
 #sheet .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .score { font-size: 112px; line-height: .9; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* Level picker: 3-4-3 honeycomb */
-.chapter { display: flex; align-items: center; gap: 8px; }
-.chapter h2 { min-width: 6.500em; }
+/* Level picker: one biome at a time, a 3-4-3 honeycomb (4-3-4 with level 0) */
+.biome { display: flex; align-items: center; gap: 8px; }
+.biome h3 { min-width: min(6.500em, 100vw - 148px); font-size: 32px; font-weight: 700; line-height: 1.1; }
+.back { position: sticky; bottom: max(12px, var(--safe-bottom)); z-index: 2; }
+.biome .icon:not(:focus-visible) { background: var(--cell); }
 .comb { --s: min(76px, 20vw); display: grid; justify-items: center; }
 .comb div { display: flex; gap: 5px; margin-top: calc(var(--s) * -.21); }
 .comb div:first-child { margin-top: 0; }
@@ -164,7 +177,7 @@ body:has(#overlay:not([hidden])) :is(#home, #top, #bottom, #guide, #intro) { vis
 #tune output { font-variant-numeric: tabular-nums; }
 #tune button { text-decoration: underline; padding: 4px 0; text-align: left; }
 
-body.calm :is(.btn, .balloon, #gain) { transition: none; animation: none; }
+body.calm :is(.btn, .balloon, #gain, #b-egg, #b-egg svg) { transition: none; animation: none; }
 
 .sr { position: absolute; width: 1px; height: 1px; padding: 0 !important; overflow: hidden; clip-path: inset(50%); }
 
@@ -177,6 +190,7 @@ body.calm :is(.btn, .balloon, #gain) { transition: none; animation: none; }
   #won .btn { height: 48px; }
   #top { top: max(6px, var(--safe-top)); }
   #overlay:has(.bar) { --edge: 6px; }
+  .back { position: fixed; top: max(6px, var(--safe-top)); bottom: auto; left: max(14px, env(safe-area-inset-left)); } /* no room below the tiles */
   #title strong { font-size: 24px; }
   [data-mode=countdown] #title strong { font-size: 32px; }
   #home { top: 52%; gap: 8px; }

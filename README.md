@@ -15,13 +15,14 @@ Open `index.html` in a browser, or put the folder on any static host.
 - A wild tile matches any colour except another wild, and acts as that colour.
 - Levels with fewer colours use the end of the chain, so the last colour is always the one that disappears.
 
-**Classic**: endless levels, new palette every ten. Undo is free.
+**Classic**: endless levels, a new biome with its own palette every ten. Undo is free.
 **Countdown**: folds and cleared boards earn time; the run ends at zero. Undo gives back the time that fold earned.
 
-**Level 0** is a guided tutorial. New players are asked on their first visit; later it is in How to play and in Levels.
+**Level 0** is a guided tutorial. New players are asked on their first visit; later it is in How to play and tile 0 of the first biome in Levels.
 
 **Settings** (hexagon icon, top right): sound effects, music in the menu and while playing, numbers on the tiles,
-animations, and a switch for every element (locks, seams, arrow tiles, wild tiles, gold ring) that applies to all levels. The numbers are
+animations, starting the next level by itself after a perfect one (on by default; the speed is `HF.AUTO_NEXT` in
+`src/config.js`), and a switch for every element (locks, seams, arrow tiles, wild tiles, gold ring) that applies to all levels. The numbers are
 for playing without relying on colour: each colour has a fixed value (1, 2, 4, 8, 16) and two tiles add up to the next.
 
 Controls: tap two tiles or swipe. Keyboard: arrows, Enter, Z undo, H hint, R restart, Esc menu.
@@ -37,8 +38,21 @@ Controls: tap two tiles or swipe. Keyboard: arrows, Enter, Z undo, H hint, R res
 | `src/dev.js` | Temporary dev menu. Remove its line in `index.html` to take it out. |
 | `src/tutorial.js` | Level 0: its board and the text of every step |
 | `src/intro.js` | Balloon that explains a new element, with its texts |
-| `src/audio.js` | Synthesised sounds and music. The tune is in `MUSIC`: tempo, volume, chords, notes. |
+| `src/eggs.js` | The easter egg on the title: its texts and what it does |
+| `src/audio.js` | Synthesised sounds and music. Also plays when an iPhone is on silent (`A.media`). The tune is in `MUSIC`: tempo, volume, chords, notes. |
 | `tests/core.test.js` | `node tests/core.test.js` replays the solution of several hundred boards |
+
+## Easter egg
+
+Press or type H-E-L-L-O on the title. One of three things happens, in random order:
+
+- **A text**, with googly eyes on the empty tiles. The texts are in `TEXTS` in `src/eggs.js`: three characters above four, `@` = eyes.
+- **Colours**: the next of the secret palettes in `HF.SECRETS` (`src/config.js`), then the game's own colours again.
+- **Music**: one of three pieces (`PIECES` in `src/audio.js`). Afterwards the title is an instrument: tiles send out ripples,
+  and it plays back what you played.
+
+After the first find an egg appears next to the sound button. One tap switches colours and ripples off. A double tap also
+hides the egg again (`egg.found` in the saved progress) until the next HELLO.
 
 ## Tuning the countdown
 
