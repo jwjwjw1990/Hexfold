@@ -63,18 +63,38 @@ console.log('All boards solvable. Slowest board:', slow, 'ms');
     for (const m of b.moves()) { const u = b.apply(m); ok = brute(b, seen); b.undo(u); if (ok) break; }
     seen.set(k, ok); return ok;
   };
-  const rand = HF.rng(3); let lost = 0, all = 0;
+  const rand = HF.rng(3); let lost = 0, all = 0, stuck = 0;
   for (let s = 0; s < 400; s++) {
     const L = HF.generate({ tiles: 9 + s % 4, colors: 3 + s % 3, pairs: 2, locks: s % 3, seams: (s >> 1) % 4, ways: (s >> 2) % 3, wilds: (s >> 3) % 3, risk: 0.3, shape: 'blob' }, s, 1), b = new HF.Board(L);
     while (b.left) {
       const r = HF.solve(b), truth = brute(b); all++; if (!truth) lost++;
+      if (b.stuck().length) { stuck++; assert(!truth, 'a tile is marked as stuck, but the board can still be cleared'); }
+      for (const m of b.moves()) assert([m.a, m.b].every((i) => b.way[i] < 0 || b.way[i] === m.dir % 3), 'fold against the arrows');
       assert(r.sure); assert.strictEqual(!!r.path, truth, 'solver disagrees with brute force');
       if (r.path) { const c = b.clone(); for (const m of r.path) { assert(c.foldBetween(m.a, m.b)); c.apply(m); } assert.strictEqual(c.left, 0); }
       const ms = b.moves(); if (!ms.length) break;
       b.apply(ms[Math.floor(rand() * ms.length)]);
     }
   }
-  console.log('Solver agrees with brute force on', all, 'positions,', lost, 'of them lost');
+  console.log('Solver agrees with brute force on', all, 'positions,', lost, 'of them lost,', stuck, 'with a stuck tile');
+}
+
+// Stuck tiles, on tiny boards: [q, r, colour, arrows, lock] per tile, then seams, then the stuck ones.
+for (const [name, tiles, seams, want] of [
+  ['alone', [[0, 0, 3], [2, 0, 4], [3, 0, 4]], [], [0]],
+  ['next to a higher one', [[0, 0, 3], [1, 0, 4], [2, 0, 4]], [], [0]],
+  ['next to a lower one', [[0, 0, 4], [1, 0, 3], [2, 0, 3]], [], []],
+  ['behind a seam', [[0, 0, 4], [1, 0, 4], [2, 0, 4]], [[0, 1]], [0]],
+  ['next to a wild one', [[0, 0, 3], [1, 0, HF.WILD]], [], []],
+  ['two wilds', [[0, 0, HF.WILD], [1, 0, HF.WILD]], [], [0, 1]],
+  ['three wilds and a tile', [[0, 0, HF.WILD], [1, 0, HF.WILD], [2, 0, 4]], [], []],
+  ['next to a locked one', [[0, 0, 4], [1, 0, 4, -1, 2], [0, 2, 2], [1, 2, 2]], [], []],
+  ['arrows along', [[0, 0, 4, 0], [1, 0, 4]], [], []],
+  ['arrows across', [[0, 0, 4, 1], [1, 0, 4]], [], [0, 1]],
+  ['arrows across, free later', [[0, 0, 4], [1, 0, 3, 1], [2, -1, 3]], [], []],
+]) {
+  const b = new HF.Board({ tiles: tiles.map(([q, r, color, way = -1, lock = -1]) => ({ q, r, color, axis: 0, way, lock })), seams });
+  assert.deepStrictEqual(b.stuck(), want, 'stuck: ' + name);
 }
 
 // Tile colours must be easy to tell apart, and visible on the empty cells.

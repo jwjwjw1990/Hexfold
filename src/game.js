@@ -8,6 +8,8 @@
   const save = { level: 1, rings: {}, seen: {}, best: { boards: 0, folds: 0 }, sound: true, fx: true, musicMenu: true, musicPlay: true, numbers: false, motion: true, auto: true, off: {}, tune: {}, welcomed: false, egg: { found: false, palette: 0, ripples: false } };
   try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* private window */ }
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* same */ } };
+  // Arrow tiles got a stricter rule: explain them once more to players who know the old one.
+  if (!save.arrows2) { delete save.seen.O; save.arrows2 = true; }
   HF.secret = HF.SECRETS[save.egg.palette - 1] ? save.egg.palette : 0;
   const T = Object.assign({}, HF.COUNTDOWN, save.tune); // live countdown settings
 
@@ -178,8 +180,8 @@
   function tick(t) {
     const dt = Math.max(0, Math.min(0.25, (t - last) / 1000)); last = t;
     const before = G.time;
-    // The clock waits for the tiles to appear, and while a menu is open.
-    if (t > G.readyAt && G.board.left && $('overlay').hidden && !document.hidden) G.time -= dt;
+    // The clock waits for the tiles to appear, and while a menu or balloon is open.
+    if (t > G.readyAt && G.board.left && $('overlay').hidden && !news.on && !document.hidden) G.time -= dt;
     if (G.time < 6 && Math.ceil(G.time) < Math.ceil(before)) HF.audio.tick();
     const v = Math.max(0, G.time);
     const clock = v < 10 ? v.toFixed(1) : String(Math.ceil(v));
@@ -221,8 +223,13 @@
     else if (G.mode === 'countdown' || (G.n > 1 && !G.dev)) caption('');
     else intro();
     buttons();
-    if (tut.on) tut.next(land + 450);
+    if (tut.on) return tut.next(land + 450);
+    const known = view.stuck.length; warn(land + 380);
+    // The first stuck tile ever is explained; after that only when it is tapped.
+    if (view.stuck.length > known && !save.seen.X && !told) { told = true; news.open(['X'], b, G.level.goal, land + 750); }
   }
+  let told = false; // for the dev menu, which saves nothing
+  const warn = (delay) => view.warn(G.board.stuck(), delay);
 
   function cleared(m, land) {
     const t = G.board.tiles[m.b], board = G.board;
@@ -274,7 +281,7 @@
       view.unfold([u.m.a, u.m.b]);
       if (u.opened) view.relock(u.opened);
     }
-    view.sel = -1; view.hint = null; G.lost = false;
+    view.sel = -1; view.hint = null; G.lost = false; warn();
     HF.audio.pick(); intro(); buttons();
   }
 
@@ -305,6 +312,7 @@
     if (tut.on) return guided(i);
     if (i < 0) { view.sel = -1; return; }
     if (sel >= 0 && sel !== i) { const m = b.foldBetween(sel, i); if (m) return doFold(m); }
+    if (view.stuck.includes(i)) { view.sel = -1; view.hint = null; HF.audio.pick(); return news.open(['X'], b, G.level.goal, 0, i); }
     if (b.isLocked(i)) {
       view.sel = -1; view.shake(i, 0); HF.audio.nope();
       return caption(`Locked until there is no ${chip(b.lock[i])} left.`);
@@ -414,7 +422,7 @@
     sheet(`<div class="bar"><h2>Levels</h2></div><div class="biome"><button class="icon" data-biome="${b - 1}" ${b ? '' : 'style="visibility:hidden"'} aria-label="Previous biome"><svg viewBox="0 0 24 24"><path d="M14.500 5 8 12l6.500 7"/></svg></button>
       <h3 aria-live="polite">${HF.biomeFor(b * 10 + 1).name}</h3><button class="icon" data-biome="${b + 1}" ${b < last ? '' : 'style="visibility:hidden"'} aria-label="Next biome"><svg viewBox="0 0 24 24"><path d="M9.500 5 16 12l-6.500 7"/></svg></button></div>
       <div class="comb">${b ? row(1, 3) + row(4, 7) + row(8, 10) : row(0, 3) + row(4, 6) + row(7, 10)}</div>
-      ${HF.off.G ? '' : `<p>Gold rings: ${Object.keys(save.rings).length} of ${save.level - 1} cleared levels.<br>Replay a level to earn its ring.</p>`}
+      ${HF.off.G ? '' : `<p class="rings">${Object.keys(save.rings).length}/${save.level - 1} ${$('b-retry').querySelector('svg').outerHTML}<span class="sr">gold rings</span> collected</p>`}
       <button class="btn small back" data-do="close">Back</button>`);
   }
 
@@ -422,23 +430,23 @@
     sheet(`${bar('How to play')}<ul class="how">
       <li><canvas></canvas><span>Fold a tile onto a neighbour of the same colour. They become one tile of the next colour.</span></li>
       <li><canvas></canvas><span>Only the last colour disappears. Clear the whole board to win.</span></li>
-      <li><canvas></canvas><span>The tile you fold onto stays, so the direction matters. A tile left without a match is stuck.</span></li>
+      <li><canvas></canvas><span>The tile you fold onto stays, so the direction matters. A tile that can never match again is stuck and gets an exclamation mark.</span></li>
       <li data-el="L"><canvas></canvas><span>A lock opens once the colour on it is off the board.</span></li>
       <li data-el="S"><canvas></canvas><span>No fold can cross a wall.</span></li>
-      <li data-el="O"><canvas></canvas><span>A tile with arrows only folds in those two directions, and one of them is right. Others can still fold onto it from any side.</span></li>
+      <li data-el="O"><canvas></canvas><span>A tile with arrows only folds in those two directions, and one of them is right. Others can only fold onto it along that same line.</span></li>
       <li data-el="W"><canvas></canvas><span>A wild tile matches any colour except another wild. Waste it and the level may be lost.</span></li>
       <li data-el="G"><canvas></canvas><span>Let your very last fold land on the tile with the gold outline to earn the level’s gold ring.</span></li></ul>
       <p>Tap two tiles, or swipe one onto the other.</p>
       <button class="btn" data-do="tutorial">Play the tutorial</button>`);
-    // [column, colour, outlined, lock]; '>' = arrow; colour -1 = empty cell
+    // [column, colour, outlined, lock]; '>' = arrow; '^' = possible fold; colour -1 = empty cell
     const pal = view.pal, demo = [
-      [[0, 0, 1], [1, 0, 1], '>', [2.7, 1]],
-      [[0, 4, 1], [1, 4, 1], '>', [2.7, -1]],
-      [[0, 0, 1], [1, 0, 1], [2, 1]],
+      [[0, 0, 1], [1, 0], '^', '>', [2.7, 1]],
+      [[0, 4, 1], [1, 4], '^', '>', [2.7, -1]],
+      [[0, 0, 1], [1, 0], '^', [2, 1]],
       [[0, 0], [1, 0], [2, 2, 0, 0]],
       [[0, 1], [1, 1], '|'],
       [[0, 1, 0, undefined, 0], [1, 1], '>', [2.7, 2]],
-      [[0, HF.WILD, 1], [1, 3, 1], '>', [2.7, 4]],
+      [[0, HF.WILD, 1], [1, 3], '^', '>', [2.7, 4]],
       [[0, 4], [1, 4, 'gold'], '>', [2.7, -2]],
     ];
     $('sheet').querySelectorAll('[data-el]').forEach((li) => { li.hidden = !!HF.off[li.dataset.el]; });
@@ -449,6 +457,7 @@
       const S = w / 6.6, dx = S * Math.sqrt(3), X = (i) => S + i * dx;
       demo[n].forEach((t) => {
         if (t === '>') return arrow(c, X(1.85), h / 2, S * 0.3, pal.ink);
+        if (t === '^') return HF.drawCrossing(c, X(0.5), h / 2, S, 0, pal);
         if (t === '|') return HF.drawSeam(c, X(0.5), h / 2, S, 0, pal);
         const [i, color, on, lock, way] = t, x = X(i);
         if (color === -2) return HF.drawRing(c, x, h / 2, S * 0.8, S * 0.2);
@@ -476,7 +485,7 @@
       <fieldset><legend>Elements</legend>
         ${box('off-L', !HF.off.L, 'Locks', 'Tiles that wait for another colour to be gone.')}
         ${box('off-S', !HF.off.S, 'Seams', 'Walls that no fold can cross.')}
-        ${box('off-O', !HF.off.O, 'Arrow tiles', 'Tiles that only fold in two directions.')}
+        ${box('off-O', !HF.off.O, 'Arrow tiles', 'Tiles that only fold along their arrows.')}
         ${box('off-W', !HF.off.W, 'Wild tiles', 'Tiles that match any colour.')}
         ${box('off-G', !HF.off.G, 'Gold ring', 'The extra goal for your last fold. Rings you have are kept.')}
         <p>This applies to all levels.${G.screen === 'play' && G.mode === 'classic' ? ' If it changes the level you are playing, that level starts again.' : ''}</p></fieldset></div>`);

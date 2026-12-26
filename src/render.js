@@ -61,11 +61,34 @@
   }
 
   // Arrow tile: a chevron on both sides, pointing out along the axis it can fold.
+  const INSIDE = (small) => ({ at: small ? 0.68 : 0.5, h: small ? 0.18 : 0.27, line: 0.13 }); // relative to the tile
   function arrows(c, x, y, r, axis, color, small) {
     c.save(); c.translate(x, y); c.rotate(angle(axis)); c.strokeStyle = color; c.lineWidth = r * 0.13; c.lineCap = c.lineJoin = 'round';
-    const at = r * (small ? 0.68 : 0.5), h = r * (small ? 0.18 : 0.27);
+    const at = r * INSIDE(small).at, h = r * INSIDE(small).h;
     for (const d of [-1, 1]) { c.beginPath(); c.moveTo(d * (at - h * 0.5), -h); c.lineTo(d * (at + h * 0.5), 0); c.lineTo(d * (at - h * 0.5), h); c.stroke(); }
     c.restore();
+  }
+
+  // A possible fold: the arrow tile's chevron, on the border where the fold crosses over.
+  // (x, y) = middle of the shared edge.
+  const CROSS = { h: 0.2, line: 0.13, edge: 0.29 }; // half height, line and dark edge, relative to the cell
+  function crossing(c, x, y, S, dir, pal) {
+    const h = S * CROSS.h;
+    c.save(); c.translate(x, y); c.rotate(angle(dir)); c.lineCap = c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(-h * 0.5, -h); c.lineTo(h * 0.5, 0); c.lineTo(-h * 0.5, h);
+    c.strokeStyle = pal.line; c.lineWidth = S * CROSS.edge; c.stroke(); // keeps it apart from the outline and the tiles
+    c.strokeStyle = pal.ink; c.lineWidth = S * CROSS.line; c.stroke();
+    c.restore();
+  }
+
+  /* The exclamation mark of a tile that can never fold again. In the middle of a
+     plain tile; as a badge in the corner when something else is already there. */
+  function alarm(c, x, y, r, k, color, pal, corner) {
+    if (corner) { x += r * 0.56; y -= r * 0.56; hexagon(c, x, y, r * 0.4 * k, pal.line); hexagon(c, x, y, r * 0.33 * k, pal.ink); color = pal.line; }
+    const h = r * (corner ? 0.2 : 0.52) * k, w = h * 0.3;
+    c.fillStyle = color; c.beginPath();
+    c.moveTo(x - w, y - h); c.lineTo(x + w, y - h); c.lineTo(x + w * 0.62, y + h * 0.32); c.lineTo(x - w * 0.62, y + h * 0.32); c.closePath();
+    c.rect(x - w * 0.8, y + h * 0.58, w * 1.6, h * 0.42); c.fill();
   }
 
   // The gold ring, around the cells where the last fold should land.
@@ -162,9 +185,11 @@
       this.tiles = []; this.board = null; this.screen = 'home'; this.word = null; this.spots = null;
       this.sel = -1; this.cursor = -1; this.hint = null; this.numbers = false;
       this.pace = 1; // speed of the ending, see HF.AUTO_NEXT
+      this.slides = new Map(); // tiles whose arrows are on the border, or on their way to or from it
+      this.stuck = []; this.stuckAt = 0; this.walls = []; // tiles with an exclamation mark, state of each seam
       this.goal = []; this.prize = null; this.endAt = 0; // ringed tile, the trophy once won, moment of clearing
       this.fx = []; this.until = 0; this.dirty = true; this.focus = -1; // cell in the middle once the level is cleared
-      const loop = (now) => { requestAnimationFrame(loop); if (this.dirty || now < this.until) { this.dirty = now < this.until || !!this.hint || (!!this.prize && !calm.matches); this.draw(now); } };
+      const loop = (now) => { requestAnimationFrame(loop); if (this.dirty || now < this.until) { this.dirty = now < this.until || !!this.hint || (this.stuck.length > 0 && !calm.matches) || (!!this.prize && !calm.matches); this.draw(now); } };
       requestAnimationFrame(loop);
       new ResizeObserver(() => this.resize()).observe(canvas);
       this.resize();
@@ -217,7 +242,7 @@
       this.from = this.tiles.length && !quick ? { v: this.view, t0: now } : null;
       this.first = Math.min(...tiles.map((t) => t.color)); // for wild tiles
       this.tiles = tiles; this.board = board; this.screen = screen; this.pads = this.room();
-      this.sel = this.cursor = -1; this.hint = null; this.fx = [];
+      this.sel = this.cursor = -1; this.hint = null; this.fx = []; this.stuck = []; this.walls = []; this.slides.clear();
       this.goal = []; this.prize = null; this.endAt = 0; this.focus = -1; this.word = null; this.spots = null; this.saying = null;
       this.view = this.fit();
       const wait = this.wave ? 450 : 150;
@@ -234,8 +259,10 @@
     // Animate a fold. The board has already been updated; u is its undo record.
     fold(u) {
       const { m } = u, at = (i, color, axis, w) => ({ q: this.tiles[i].q, r: this.tiles[i].r, color, axis, lock: -1, way: w });
-      const step = calm.matches ? 0 : 190;
-      this.fx.push({ type: 'fold', ai: m.a, bi: m.b, c: u.c, a: at(m.a, u.ca, this.board.axis[m.a], this.board.way[m.a]), b: at(m.b, u.cb, u.axis, u.way), dir: m.dir, step, t0: performance.now() });
+      const step = calm.matches ? 0 : 190, a = at(m.a, u.ca, this.board.axis[m.a], this.board.way[m.a]);
+      if (this.slides.has(m.a)) a.way = -1; // its arrows were on the border: they have done their job
+      this.slides.delete(m.a); this.slides.delete(m.b);
+      this.fx.push({ type: 'fold', ai: m.a, bi: m.b, c: u.c, a, b: at(m.b, u.cb, u.axis, u.way), dir: m.dir, step, t0: performance.now() });
       this.poke(step + 700);
       return step;
     }
@@ -247,6 +274,8 @@
     }
     unlock(list, delay) { const t = performance.now() + delay; for (const i of list) this.unlocked[i] = t; this.poke(delay + 500); }
     relock(list) { for (const i of list) this.unlocked[i] = 0; this.poke(); }
+    // Tiles that get an exclamation mark, once the fold has landed.
+    warn(list, delay) { this.stuckAt = performance.now() + (calm.matches ? 0 : delay || 0); this.stuck = list; this.poke((delay || 0) + 100); }
     // Dim everything except these tiles (null = nothing).
     spot(list) { if (!list && !this.spots) return; this.spots = list; this.spotAt = performance.now(); this.poke(350); }
     shake(i, dir) { this.fx.push({ type: 'shake', i, dir, t0: performance.now() }); this.poke(300); }
@@ -335,7 +364,9 @@
       const now = performance.now();
       this.screen = 'cleared'; this.pads = this.room();
       this.from = calm.matches ? null : { v: this.view, t0: now + delay, dur };
-      this.word = { title, letters: [...word], t0: calm.matches ? -1e9 : now + delay + dur - 60 };
+      let was = -1; // every letter tile has its own crease, never the same as the one before
+      const axes = [...word].map(() => (was = was < 0 ? Math.floor(Math.random() * 3) : (was + 1 + Math.floor(Math.random() * 2)) % 3));
+      this.word = { title, letters: [...word], axes, t0: calm.matches ? -1e9 : now + delay + dur - 60 };
       this.focus = i; this.view = this.closeUp(); this.poke(delay + dur + 1200);
     }
     // Cell size and middle of the ring: title, letters and ring are 6.7 cells high.
@@ -356,7 +387,7 @@
       this.word.letters.forEach((letter, i) => { // flips open one after another, with a little swing
         const p = clamp01((t - 0.1 - i * 0.07) / 0.42) - 1; if (p <= -1) return;
         const k = 1 + 2.4 * p * p * p + 1.4 * p * p, [x, y] = this.pos(g.q - 2 + i, g.r - 2);
-        squash(c, x, y, 0, Math.max(0.01, k), () => tile(c, 0, 0, S * TILE, { color: [0, 1, 2, 3, 2, 1, 0][i], axis: 0, lock: -1, way: -1, letter }, this.pal, {}));
+        squash(c, x, y, 0, Math.max(0.01, k), () => tile(c, 0, 0, S * TILE, { color: [0, 1, 2, 3, 2, 1, 0][i], axis: this.word.axes[i], lock: -1, way: -1, letter }, this.pal, {}));
       });
     }
 
@@ -417,13 +448,10 @@
       this.ripples(c, now, S, R);
 
       const b = this.board;
-      // The selected tile, and every neighbour it could fold onto. All of them
-      // look the same: which one is wise is up to the player.
+      // The selected tile has an outline, with an arrow (drawn below) to every neighbour
+      // it could fold onto. They all look the same: which one is wise is up to the player.
       const reach = new Map();
-      if (b && this.sel >= 0 && b.has(this.sel)) {
-        for (let d = 0; d < 6; d++) { const m = b.foldFrom(this.sel, d); if (m) reach.set(m.b, 1); }
-        reach.set(this.sel, 1);
-      }
+      if (b && this.sel >= 0 && b.has(this.sel)) reach.set(this.sel, 1);
       if (this.hint) { const a = 0.6 + 0.4 * Math.sin(now / 160); reach.set(this.hint.a, 1); reach.set(this.hint.b, a); }
 
       // Rings on emptied cells are out of play: only a faint trace is left.
@@ -434,6 +462,7 @@
         const [x, y] = this.pos(this.tiles[i].q, this.tiles[i].r);
         c.globalAlpha = 0.22 * stay; ring(c, x, y, S * 0.84, S * 0.055); c.globalAlpha = 1;
       }
+      if (b) this.slideArrows(now);
       const outlined = [];
       this.tiles.forEach((t, i) => {
         if (b && !b.has(i)) return;
@@ -446,13 +475,15 @@
         c.beginPath(); poly(c, x, y, S * 0.955, ALL); c.fill(); c.stroke(); c.globalAlpha = 1;
       }
       for (const i of outlined) if (this.goal.includes(i)) this.ringed(c, i, now, S, 0.8); else this.one(c, i, now, S * (i === this.sel || this.hint ? 0.857 : 0.9)); // thin outline = possible target
-      if (b && stay) for (const [i, j] of b.seams) {
+      if (b && stay) b.seams.forEach(([i, j], n) => {
         const A = this.tiles[i], B = this.tiles[j], [ax, ay] = this.pos(A.q, A.r), [bx, by] = this.pos(B.q, B.r);
         const shown = clamp01((now - Math.max(this.born[i], this.born[j])) / 300);
-        c.globalAlpha = b.has(i) || b.has(j) ? shown : 0.35 * stay; // nothing left to block: fades back
-        if (shown > 0) seam(c, (ax + bx) / 2, (ay + by) / 2, S, HF.DIRS.findIndex(([q, r]) => A.q + q === B.q && A.r + r === B.r), pal);
+        const dir = HF.DIRS.findIndex(([q, r]) => A.q + q === B.q && A.r + r === B.r);
+        c.globalAlpha = shown * stay * this.wall(n, i, j, dir, now);
+        if (c.globalAlpha > 0) seam(c, (ax + bx) / 2, (ay + by) / 2, S, dir, pal);
         c.globalAlpha = 1;
-      }
+      });
+      for (const i of this.slides.keys()) this.sliding(c, i, now, S, R);
       if (this.hint) { // an arrow on the shared edge: this one onto that one
         const A = this.tiles[this.hint.a], B = this.tiles[this.hint.b], [ax, ay] = this.pos(A.q, A.r), [bx, by] = this.pos(B.q, B.r);
         c.save(); c.translate((ax + bx) / 2, (ay + by) / 2); c.rotate(angle(this.hint.dir));
@@ -468,6 +499,65 @@
       }
       if (this.word) this.cheer(c, now, S);
       if (this.prize) { if (this.prize.lost) this.fallApart(c, now); else this.trophy(c, now); }
+    }
+
+    /* A selected tile shows its possible folds with arrows on its border. On an ordinary
+       tile they fade in while they move out from within, and go back the same way.
+       The arrows of a selected arrow tile move to its border and become the arrows that
+       show the possible folds. One that points at an empty cell moves along but fades away.
+       One that points at a tile it cannot fold onto stays where it is, turns grey and wobbles.
+       When the tile is let go, they come back. */
+    slideArrows(now) {
+      const b = this.board, on = this.hint || this.sel < 0 || !b.has(this.sel) ? -1 : this.sel;
+      const go = (i, s, to) => { s.from = this.slid(s, now); s.to = to; s.t0 = calm.matches ? -1e9 : now; this.poke(650); };
+      if (on >= 0) {
+        let s = this.slides.get(on); if (!s) this.slides.set(on, s = { from: 0, to: 0, t0: -1e9 });
+        if (!s.to) {
+          s.own = b.way[on] >= 0; // has arrows of its own
+          s.arrows = (s.own ? [b.way[on], b.way[on] + 3] : [0, 1, 2, 3, 4, 5]).map((d) => ({ d, kind: this.ahead(on, d) })).filter((a) => s.own || a.kind === 'fold');
+          go(on, s, 1);
+        }
+      }
+      for (const [i, s] of this.slides) {
+        if (i !== on && s.to) go(i, s, 0);
+        if (!b.has(i) || s.own !== b.way[i] >= 0 || (!s.to && !this.slid(s, now))) this.slides.delete(i);
+      }
+    }
+    // What is in direction d of tile i: 'fold' = a tile it can fold onto, 'no' = another tile (also behind a seam), 'empty'.
+    ahead(i, d) {
+      if (this.board.foldFrom(i, d)) return 'fold';
+      const t = this.tiles[i], [q, r] = HF.DIRS[d];
+      return this.tiles.some((o, k) => o.q === t.q + q && o.r === t.r + r && this.board.has(k)) ? 'no' : 'empty';
+    }
+    slid(s, now, dur) { return s.from + (s.to - s.from) * out(clamp01((now - s.t0) / (dur || 260))); }
+    sliding(c, i, now, S, R) {
+      const b = this.board, s = this.slides.get(i), t = this.tiles[i], [x, y] = this.pos(t.q, t.r);
+      const from = INSIDE(this.numbers), base = this.pal.tiles[b.color[i]] || this.pal.line, color = s.own ? over(base) : this.pal.ink, grey = lum(base) > 0.45 ? '#7C7C7C' : '#A2A2A2';
+      s.arrows.forEach(({ d, kind }) => {
+        const can = kind === 'fold', gone = kind === 'empty', p = this.slid(s, now, gone && s.to ? 480 : 260), to = (u, v) => u + (v - u) * p; // slower, so the fading is seen
+        const at = can || gone ? to(from.at * R, S * R3 / 2) : from.at * R, h = can ? to(from.h * R, CROSS.h * S) : from.h * R, line = can ? to(from.line * R, CROSS.line * S) : from.line * R;
+        const w = kind !== 'no' || !s.to ? 0 : clamp01((now - s.t0) / 560), shake = Math.sin(w * Math.PI * 6) * (1 - w) * R * 0.13; // three times back and forth along its own direction
+        c.save(); c.translate(x, y); c.rotate(angle(d)); c.translate(shake, 0); c.lineCap = c.lineJoin = 'round';
+        c.beginPath(); c.moveTo(at - h * 0.5, -h); c.lineTo(at + h * 0.5, 0); c.lineTo(at - h * 0.5, h);
+        if (can) { c.globalAlpha = s.own ? p : p * p; c.strokeStyle = this.pal.line; c.lineWidth = to(line, CROSS.edge * S); c.stroke(); }
+        c.globalAlpha = gone ? 1 - p : s.own ? 1 : clamp01(p * 1.7); // ahead of the dark edge, so it stays white while it fades
+        c.strokeStyle = mix(color, can ? this.pal.ink : grey, p); c.lineWidth = line; c.stroke();
+        c.restore();
+      });
+    }
+
+    /* How visible seam n is. With nothing left to block it steps back, and once the
+       two cells at its ends are empty as well it fades away. Undo brings it back. */
+    wall(n, i, j, dir, now) {
+      const b = this.board, A = this.tiles[i], full = (d) => { const [q, r] = HF.DIRS[(d + 6) % 6]; return this.tiles.some((t, k) => t.q === A.q + q && t.r === A.r + r && b.has(k)); };
+      const to = b.has(i) || b.has(j) ? 1 : full(dir + 1) || full(dir - 1) ? 0.35 : 0;
+      const w = this.walls[n] || (this.walls[n] = { from: to, to, t0: -1e9, dur: 1 });
+      const at = () => w.from + (w.to - w.from) * ease(clamp01((now - w.t0) / w.dur));
+      if (w.to !== to) {
+        const back = to > w.to; // when fading, wait until the fold has landed
+        Object.assign(w, { from: at(), to, t0: calm.matches ? -1e9 : now + (back ? 0 : 500), dur: back ? 250 : 800 }); this.poke(1400);
+      }
+      return at();
     }
 
     // A tile inside its gold ring, k = size of the ring.
@@ -509,7 +599,7 @@
 
     one(c, i, now, R) {
       const s0 = this.tiles[i], b = this.board; let [x, y] = this.pos(s0.q, s0.r), pal = this.pal, lit = 0;
-      let t = b ? { color: b.color[i], axis: b.axis[i], lock: s0.lock, way: b.way[i] } : s0;
+      let t = b ? { color: b.color[i], axis: b.axis[i], lock: s0.lock, way: this.slides.has(i) ? -1 : b.way[i] } : s0;
       const o = { numbers: this.numbers && !s0.letter, locked: 0, first: this.first };
       if (t.lock >= 0) {
         const u = this.unlocked[i];
@@ -531,6 +621,10 @@
       }
       if (k >= 1) tile(c, x, y, R, t, pal, o);
       else if (k > 0.01) squash(c, x, y, turned, k, () => tile(c, 0, 0, R, t, pal, o));
+      if (this.stuck.includes(i) && now >= this.stuckAt) {
+        const s = now - this.stuckAt, size = calm.matches ? 1 : out(clamp01(s / 300)) * (1 + 0.14 * Math.sin(s / 420)); // one bounce takes 2.6 seconds
+        alarm(c, x, y, R, size, t.color === HF.WILD ? pal.ink : over(pal.tiles[t.color]), pal, o.numbers || t.color === HF.WILD || (b && b.way[i] >= 0) || o.locked > 0);
+      }
       if (lit) { c.beginPath(); poly(c, x, y, R, ALL); c.globalAlpha = clamp01(lit); c.strokeStyle = pal.ink; c.lineWidth = R * 0.09; c.lineJoin = 'round'; c.stroke(); c.globalAlpha = 1; }
     }
 
@@ -581,5 +675,5 @@
       if (t >= 1) { c.fillStyle = pal.cell; c.fill(); }
     }
   };
-  Object.assign(HF, { drawTile: tile, drawSeam: seam, drawRing: ring, drawHex: hexagon, shade, over });
+  Object.assign(HF, { drawTile: tile, drawSeam: seam, drawCrossing: crossing, drawRing: ring, drawHex: hexagon, shade, over });
 })(window);
