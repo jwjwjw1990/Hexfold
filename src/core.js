@@ -10,8 +10,8 @@
    ELEMENTS
    lock     cannot fold or be folded onto until its colour is off the board
    seam     an edge between two cells that no fold can cross
-   arrows   only folds in the two directions of its arrows; once something is
-            folded onto it, it is an ordinary tile again
+   arrows   only folds along the line of its arrows, and only lets others fold
+            onto it along that line; after that it is an ordinary tile again
    wild     matches any colour (but not another wild) and acts as that colour
 
    GOLD RING
@@ -78,11 +78,12 @@
     }
     has(i) { return this.color[i] >= 0; }
     isLocked(i) { return this.lock[i] >= 0; }
+    along(i, dir) { return this.way[i] < 0 || this.way[i] === dir % 3; } // do its arrows allow a fold in this direction?
     // Fold tile i in direction dir: {a: i, b: the neighbour, dir}, or null.
     foldFrom(i, dir) {
       const j = this.near[i][dir];
       if (j < 0 || this.color[i] < 0 || this.color[j] < 0 || this.lock[i] >= 0 || this.lock[j] >= 0) return null;
-      if (this.way[i] >= 0 && this.way[i] !== dir % 3) return null;
+      if (!this.along(i, dir) || !this.along(j, dir)) return null;
       if (this.color[i] === this.color[j] ? this.color[i] === WILD : this.color[i] !== WILD && this.color[j] !== WILD) return null;
       return { a: i, b: j, dir };
     }
@@ -92,6 +93,23 @@
       for (let i = 0; i < this.color.length; i++) if (this.color[i] >= 0)
         for (let d = 0; d < 6; d++) { const m = this.foldFrom(i, d); if (m) out.push(m); }
       return out;
+    }
+    /* Tiles that can never fold again: every neighbour is empty or has a higher colour
+       (colours only go up). One of these means the level is lost, but a level can also
+       be lost without one. When in doubt, a tile is not in the list. */
+    stuck() {
+      const lone = (i, not) => !this.near[i].some((j) => j >= 0 && j !== not && this.color[j] >= 0);
+      const chance = (i, d) => { // could i and its neighbour in direction d ever fold?
+        const j = this.near[i][d]; if (j < 0 || this.color[j] < 0 || !this.along(i, d)) return false;
+        const x = this.color[i], y = this.color[j];
+        if (!this.along(j, d)) { // only after something folds onto j along its arrows, which also raises its colour
+          const w = this.way[j], more = [w, w + 3].some((e) => this.near[j][e] >= 0 && this.color[this.near[j][e]] >= 0);
+          return more && y < x;
+        }
+        if (x === WILD && y === WILD) return !lone(j, i); // another tile can still turn j into an ordinary one
+        return x === WILD || y === WILD || y <= x;
+      };
+      return [...this.color.keys()].filter((i) => this.color[i] >= 0 && ![0, 1, 2, 3, 4, 5].some((d) => chance(i, d)));
     }
     // Changes the board and returns what undo() needs. c = colour of the fold.
     apply(m) {
@@ -294,7 +312,8 @@
   }
 
   // Arrows follow the line along which the solution folds the tile: four directions
-  // are ruled out, one of the two that remain is right.
+  // are ruled out, one of the two that remain is right. Only tiles that nothing is
+  // folded onto first, so the solution never comes in from a side that is ruled out.
   function addWays(level, n, rand) {
     const use = firstUse(level);
     for (const i of shuffled(rand, level.tiles.map((_, k) => k))) {

@@ -7,10 +7,13 @@ Open `index.html` in a browser, or put the folder on any static host.
 
 - Fold a tile onto any neighbour of the same colour. The two become one tile of the next colour, in the place you folded onto.
 - White > yellow > light orange > dark orange > red in the first palette. Every palette is one colour family that runs from light to deep. Two tiles of the last colour disappear together.
-- Cleared cells stay empty, so a tile can end up without a match. Then it is undo or restart.
+- Cleared cells stay empty, so a tile can end up stuck: every neighbour is empty or has a higher colour. It gets an
+  exclamation mark, and then it is undo or restart. A balloon explains this the first time, and when the tile is tapped.
+  A level can also be lost without a stuck tile; Hint tells.
 - A locked tile cannot fold or be folded onto until the colour on its lock is off the board. Once open, it stays open.
-- A seam (a low wall between two tiles) blocks folds across that edge for the whole level.
-- An arrow tile only folds in the two directions of its arrows. The level's own solution uses one of them, so it doubles
+- A seam (a low wall between two tiles) blocks folds across that edge for the whole level. Once the four cells around it are
+  empty it fades away.
+- An arrow tile only folds in the two directions of its arrows, and others can only fold onto it along that same line. The level's own solution uses one of them, so it doubles
   as a hint. Once something is folded onto it, it is an ordinary tile.
 - A wild tile matches any colour except another wild, and acts as that colour.
 - Levels with fewer colours use the end of the chain, so the last colour is always the one that disappears.
@@ -24,6 +27,10 @@ Open `index.html` in a browser, or put the folder on any static host.
 animations, starting the next level by itself after a perfect one (on by default; the speed is `HF.AUTO_NEXT` in
 `src/config.js`), and a switch for every element (locks, seams, arrow tiles, wild tiles, gold ring) that applies to all levels. The numbers are
 for playing without relying on colour: each colour has a fixed value (1, 2, 4, 8, 16) and two tiles add up to the next.
+
+The selected tile has an outline, with an arrow on its border towards every neighbour it can fold onto; the arrows
+fade in as they move out from within the tile. On an arrow tile
+its own arrows move to the border for this, one towards an empty cell fades away, and one towards a tile that does not match turns grey and wobbles.
 
 Controls: tap two tiles or swipe. Keyboard: arrows, Enter, Z undo, H hint, R restart, Esc menu.
 

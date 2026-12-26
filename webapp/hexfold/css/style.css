@@ -93,6 +93,7 @@ body.calm #finger { display: none; }
 #bottom button { pointer-events: auto; }
 #tools, #won { display: flex; gap: 6px; }
 #b-retry svg { height: 25px; margin-left: 5px; vertical-align: -5px; }
+.rings svg { height: 23px; margin: 0 3px 0 2px; vertical-align: -5px; }
 @media (max-width: 520px) { #won .btn { padding: 0 24px; } }
 #caption { background: var(--line); padding: 5px 18px; max-width: 34em; text-align: center; text-wrap: balance; font-size: 17px; line-height: 1.3; }
 #caption:empty { visibility: hidden; }

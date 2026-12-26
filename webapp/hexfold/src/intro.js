@@ -7,8 +7,9 @@
   const TEXT = {
     L: ['Locked tile', (chip) => `This tile can’t fold yet. It opens as soon as there is no ${chip} left on the board.`],
     S: ['Seam', () => 'No fold can cross this wall, even when the colours match. Find a way around it.'],
-    O: ['Arrow tile', () => 'This tile only folds in the two directions of its arrows, and one of them is right. Other tiles can still fold onto it from any side.'],
+    O: ['Arrow tile', () => 'This tile only folds in the two directions of its arrows, and one of them is right. Other tiles can only fold onto it along that same line.'],
     W: ['Wild tile', () => 'It matches any colour and becomes the next one. Two wild tiles can’t fold together. Use it wisely, you may need it later.'],
+    X: ['Stuck tile', () => 'This tile can’t be folded any further, so the level can’t be cleared like this. Undo a few steps or restart.'],
     G: ['Gold ring', () => 'Let your very last fold land on this tile to earn the gold ring for this level.'],
   };
 
@@ -23,10 +24,11 @@
         const b = $('intro-balloon'); b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge');
       });
     }
-    // kinds = elements to explain, one after the other; wait = until the tiles are there.
-    open(kinds, board, goal, wait) {
+    // kinds = elements to explain, one after the other; wait = until the tiles are there;
+    // only = point at this tile (for a stuck one that was tapped).
+    open(kinds, board, goal, wait, only) {
       this.stop(); if (!kinds.length) return;
-      this.on = true; this.kinds = kinds.slice(); this.board = board; this.goal = goal;
+      this.on = true; this.kinds = kinds.slice(); this.board = board; this.goal = goal; this.only = only;
       $('intro').hidden = false; $('intro-balloon').style.visibility = 'hidden'; // the layer blocks from the start
       this.timer = setTimeout(() => this.show(), wait);
     }
@@ -40,6 +42,7 @@
     examples(k) {
       const b = this.board, all = b.color.map((_, i) => i);
       if (k === 'S') return b.seams;
+      if (k === 'X') return (this.only === undefined ? b.stuck() : [this.only]).map((i) => [i]);
       if (k === 'G') return [[this.goal]];
       return all.filter((i) => (k === 'L' ? b.lock[i] >= 0 : k === 'O' ? b.way[i] >= 0 : b.color[i] === HF.WILD)).map((i) => [i]);
     }
