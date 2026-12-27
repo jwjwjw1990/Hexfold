@@ -49,7 +49,7 @@
   const eggs = new HF.Eggs({ view, state: save.egg, store,
     recolour(from) {
       HF.secret = save.egg.palette;
-      const pal = G.screen === 'home' ? HF.paletteFor(save.level) : HF.paletteFor(G.mode === 'countdown' ? countdownLevel() : G.n);
+      const pal = G.screen === 'home' ? HF.paletteFor(save.level) : G.mode === 'world' ? HF.WORLD.pal : HF.paletteFor(G.mode === 'countdown' ? countdownLevel() : G.n);
       view.recolour(pal, from);
       if (G.screen === 'play') { chain(); if (G.mode === 'classic' && G.n) $('t-sub').textContent = pal.name; }
       setTimeout(() => { if ($('overlay').hidden) paint(view.pal); }, save.motion ? 420 : 0); // when the wave reaches the buttons
@@ -57,8 +57,46 @@
     changed(fresh) {
       const b = $('b-egg'); b.hidden = !save.egg.found; b.classList.toggle('on', eggs.on);
       if (fresh) { b.classList.remove('hatch'); void b.offsetWidth; b.classList.add('hatch'); }
-    } });
+    },
+    world: () => world() });
+  /* The menu under the egg button, from the moment the world has been opened. While
+     playing there is no title to perform on, so then only the world and the colours. */
+  const SONGS = { title: 'Waltz', symphony: 'Symphony', buildup: 'Build-up' };
+  function eggMenu(open) {
+    const m = $('egg-menu'), b = $('b-egg'), had = m.contains(document.activeElement);
+    b.setAttribute('aria-expanded', !!open); m.hidden = !open;
+    if (!open) { if (had) b.focus({ preventScroll: true }); return; }
+    const home = G.screen === 'home', dots = (p) => `<span>${p.tiles.map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
+    const item = (kind, which, label, on) => `<button data-egg="${kind}" data-which="${which}" ${on === undefined ? '' : `aria-pressed="${on}"`}>${label}</button>`;
+    const group = (name, list) => `<h3>${name}</h3><div>${list.join('')}</div>`;
+    m.innerHTML = `<button class="world" data-egg="world">World level<small>Map ${worldNo() + 1} of ${HF.WORLD.colours.length}</small></button>`
+      + (home ? group('Songs', HF.audio.pieces.map((p) => item('play', p, SONGS[p] || p)))
+        + group('Greets', HF.Eggs.TEXTS.map((t) => item('say', t, HF.Eggs.label(t)))
+          .concat(item('hello', '', 'HELLO WORLD'))) : '')
+      + (G.mode === 'world' && !home ? '' : group('Color schemes', [item('colours', 0, 'Original', !save.egg.palette)].concat(HF.SECRETS.map((p, i) => item('colours', i + 1, dots(p) + p.name, save.egg.palette === i + 1)))))
+      + `<div class="end"><button data-egg="normal" ${eggs.on ? '' : 'disabled'}>Back to normal</button><button data-egg="hide">Hide the egg</button></div>`;
+    m.scrollTop = 0; m.style.top = b.getBoundingClientRect().bottom + 6 + 'px';
+    m.querySelector('button').focus({ preventScroll: true });
+  }
+  $('egg-menu').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const { egg, which } = b.dataset;
+    eggMenu(false);
+    if (egg === 'world') world();
+    else if (egg === 'normal') eggs.normal();
+    else if (egg === 'hide') { eggs.hide(); $('b-sound').focus({ preventScroll: true }); }
+    else if (egg === 'hello') eggs.hatch('world', -1);
+    else eggs.hatch(egg, -1, egg === 'colours' ? +which : which);
+  };
+  // Closes with a tap beside it (which does nothing else) and with Escape.
+  addEventListener('pointerdown', (e) => { if (!$('egg-menu').hidden && !e.target.closest('#egg-menu, #b-egg')) { eggMenu(false); if (e.target === view.cv) e.stopPropagation(); } }, true);
+  addEventListener('keydown', (e) => { if (!$('egg-menu').hidden) { if (e.key === 'Escape') { e.preventDefault(); eggMenu(false); } e.stopPropagation(); } }, true);
+  addEventListener('resize', () => eggMenu(false));
+
+  // Any button also ends HELLO WORLD.
+  addEventListener('click', (e) => { if (view.greeting && e.target.closest('button')) eggs.quiet(); }, true);
   $('b-egg').onclick = () => {
+    if (save.egg.menu) return eggMenu($('egg-menu').hidden);
     const b = $('b-egg'), gone = eggs.tap();
     b.classList.remove('hatch', 'wobble'); void b.offsetWidth;
     if (gone) $('b-sound').focus({ preventScroll: true }); else b.classList.add('wobble');
@@ -70,7 +108,7 @@
     eggs.quiet(); closeSheet(); stopClock(); tut.stop(); news.stop();
     G.screen = body.dataset.screen = 'home'; G.board = null; body.dataset.mode = 'classic'; music();
     const pal = HF.paletteFor(save.level);
-    paint(pal);
+    paint(pal); view.snug = false;
     const L = (letter, q, r, color, axis) => ({ letter, q, r, color, axis, lock: -1 });
     view.show([
       L('H', -1, -1, 0, 0), L('E', 0, -1, 2, 1), L('X', 1, -1, 3, 0),
@@ -88,6 +126,7 @@
     G.level = level; G.board = new HF.Board(level); G.past = []; G.lost = false;
     $('tools').hidden = $('chain').hidden = $('title').hidden = false; $('won').hidden = $('b-skip').hidden = true;
     paint(pal);
+    view.snug = !!level.snug;
     const wait = view.show(level.tiles, G.board, pal, screen || 'play');
     if (ringOn()) view.goal = [level.goal];
     G.readyAt = now() + wait;
@@ -118,6 +157,16 @@
     begin(HF.generate(sized(HF.levelSpec(n)), n), HF.paletteFor(n));
     $('t-main').textContent = 'Level ' + n; $('t-sub').textContent = view.pal.name;
     intro(); explain(again);
+  }
+  // The secret level of the easter egg. Not part of the progress.
+  // Every visit has the next set of colours, and the first one opens the egg menu.
+  const worldNo = () => (save.egg.world || 0) % HF.WORLD.colours.length;
+  function world() {
+    const n = worldNo(), e = save.egg;
+    e.world = (n + 1) % HF.WORLD.colours.length; e.menu = e.found = true; store(); eggs.changed();
+    G.mode = 'world'; stopClock(); G.n = 0; G.dev = false;
+    begin(HF.WORLD.level(n), HF.WORLD.pal);
+    $('t-main').textContent = 'Hello world'; $('t-sub').textContent = `Map ${n + 1} of ${HF.WORLD.colours.length}`; caption('');
   }
   function intro() {
     if (G.n === 0) return caption('');
@@ -206,6 +255,8 @@
     $('b-undo').disabled = $('b-restart').disabled = !G.past.length;
     $('b-undo').classList.toggle('call', G.lost);
   }
+  // For small tiles: which ones is the player likely to mean? See Renderer.hit.
+  const likely = (i) => { const b = G.board, s = view.sel; return s >= 0 && b.has(s) && i !== s && !!b.foldBetween(s, i) ? true : s < 0 && [0, 1, 2, 3, 4, 5].some((d) => b.foldFrom(i, d)); };
   const over = () => !G.board || !G.board.left || (G.mode === 'countdown' && G.time <= 0);
 
   function doFold(m) {
@@ -232,13 +283,13 @@
   const warn = (delay) => view.warn(G.board.stuck(), delay);
 
   function cleared(m, land) {
-    const t = G.board.tiles[m.b], board = G.board;
+    const t = G.board.tiles[m.b], board = G.board, world = G.mode === 'world';
     const gold = ringOn() && m.b === G.level.goal; // the last fold landed on the ringed tile
     const auto = gold && save.auto && HF.autoNext(G.n), pace = view.pace = auto ? auto.pace : 1;
     HF.audio.win(pace); caption('');
-    if (G.mode === 'classic') view.finish(G.level.goal, 'Level ' + G.n, gold ? 'PERFECT' : 'CLEARED', land + 200 / pace, 700 / pace);
+    if (G.mode !== 'countdown') view.finish(world ? m.b : G.level.goal, world ? 'Hello world' : 'Level ' + G.n, gold ? 'PERFECT' : 'CLEARED', land + 200 / pace, 700 / pace);
     if (gold) { view.win(land + 900 / pace); HF.audio.ring(pace); }
-    setTimeout(() => view.board === board && view.celebrate(t.q, t.r, gold), land + 200 / pace);
+    setTimeout(() => view.board === board && view.celebrate(t.q, t.r, gold || world), land + 200 / pace);
     if (G.mode === 'countdown') {
       addTime(T.board);
       setTimeout(() => { if (G.board === board && G.mode === 'countdown' && G.screen === 'play') nextBoard(); }, land + 700);
@@ -255,9 +306,9 @@
     const had = !G.dev && save.rings[G.n];
     if (ringOn() && !gold) HF.audio.apart(view.lose(land + 900));
     $('chain').hidden = true;
-    caption(`Level ${G.n}${gold ? ', perfect' : ' cleared'}!`); $('caption').classList.add('sr'); // the board shows it, this is for screen readers
+    caption(`${world ? 'The world' : 'Level ' + G.n}${gold ? ', perfect' : ' cleared'}!`); $('caption').classList.add('sr'); // the board shows it, this is for screen readers
     $('title').hidden = true;
-    $('b-retry').hidden = gold || had || !!HF.off.G;
+    $('b-retry').hidden = world || gold || had || !!HF.off.G;
     const nextPal = HF.paletteFor(G.n + 1);
     $('b-next').textContent = G.n === 0 ? 'Play level ' + save.level : nextPal !== view.pal ? 'On to ' + nextPal.name : 'Next level';
     $('won').hidden = false;
@@ -337,7 +388,7 @@
     if (G.screen === 'home') { const i = view.hit(e.clientX, e.clientY); if (i >= 0) { view.look = { x: e.clientX, y: e.clientY, at: now() }; eggs.press(i, view.tiles[i].letter); } return; }
     if (over() || !$('overlay').hidden) return;
     view.cursor = -1;
-    press = { i: view.hit(e.clientX, e.clientY), x: e.clientX, y: e.clientY, id: e.pointerId };
+    press = { i: view.hit(e.clientX, e.clientY, likely), x: e.clientX, y: e.clientY, id: e.pointerId };
     try { cv.setPointerCapture(e.pointerId); } catch (err) { /* synthetic event */ }
   });
   cv.addEventListener('pointermove', (e) => {
@@ -346,7 +397,9 @@
     const dx = e.clientX - press.x, dy = e.clientY - press.y;
     if (Math.hypot(dx, dy) < Math.max(18, view.view.S * 0.6)) return;
     // Swipe: fold in the nearest of the six directions.
-    const d = ((Math.round(-Math.atan2(dy, dx) / (Math.PI / 3)) % 6) + 6) % 6, i = press.i;
+    const d = ((Math.round(-Math.atan2(dy, dx) / (Math.PI / 3)) % 6) + 6) % 6, { x, y } = press;
+    // On small tiles: the nearest tile that can go this way.
+    const near = view.small ? view.hit(x, y, (k) => !!G.board.foldFrom(k, d)) : press.i, i = near >= 0 ? near : press.i;
     press = null;
     const m = !over() && G.board.foldFrom(i, d);
     if (m && (!tut.on || tut.allows(m))) doFold(m); else { view.shake(i, d); HF.audio.nope(); }
@@ -377,6 +430,7 @@
     if (G.screen === 'home') { // the title can be typed too
       const i = e.repeat || k.length > 1 ? -1 : view.tiles.findIndex((t) => t.letter === k.toUpperCase());
       if (i >= 0) eggs.press(i, view.tiles[i].letter);
+      else if (view.greeting && (k === 'enter' || k === ' ') && !e.target.closest('button')) { e.preventDefault(); return world(); }
     }
     if (G.screen !== 'play') return;
     if (news.on) { if (k === 'escape') news.next(); return; }
@@ -561,11 +615,12 @@
 
   // Android's back button (see android/): true = handled, false = leave the app.
   G.back = () => {
+    if (!$('egg-menu').hidden) { eggMenu(false); return true; }
     if (!$('overlay').hidden) { if ($('sheet').dataset.stay) home(); else closeSheet(); return true; }
     if (G.screen !== 'play') return false;
     $('b-home').click(); return true;
   };
-  Object.assign(G, { eggs, sheet, tut, news, tutorial, classic, countdown, home, save, choose, doFold, hint, undo });
+  Object.assign(G, { eggs, world, sheet, tut, news, tutorial, classic, countdown, home, save, choose, doFold, hint, undo });
   eggs.changed(); toggles(); home();
   if (!save.welcomed && save.level === 1) welcome();
   if (/[?&]tune\b/.test(location.search)) tunePanel();

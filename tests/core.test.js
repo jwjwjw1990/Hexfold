@@ -1,6 +1,6 @@
 /* Run with:  node tests/core.test.js */
 const assert = require('assert');
-require('../src/config.js'); require('../src/core.js');
+require('../src/config.js'); require('../src/core.js'); require('../src/world.js');
 const HF = globalThis.HF;
 
 const first = (L) => Math.min(...L.tiles.map((t) => t.color));
@@ -97,6 +97,24 @@ for (const [name, tiles, seams, want] of [
   assert.deepStrictEqual(b.stuck(), want, 'stuck: ' + name);
 }
 
+// The secret world level: every set of colours is complete and clearable, and Hint keeps working all the way.
+assert.strictEqual(new Set(HF.WORLD.colours).size, 10);
+for (let n = 0; n < 10; n++) {
+  const level = HF.WORLD.level(n), b = new HF.Board(level), rand = HF.rng(5); let steps = 0, wrong = 0, most = 0;
+  assert.strictEqual(level.tiles.length, 70); assert(level.tiles.every((t) => t.color >= 0 && t.color <= 4) && HF.WORLD.colours[n].length === 70); assert(HF.solve(b).path, 'the world cannot be cleared');
+  for (let game = 0; game < 25; game++) {
+    const c = b.clone();
+    for (let ms = c.moves(); ms.length; ms = c.moves()) {
+      c.apply(ms[Math.floor(rand() * ms.length)]); const s = HF.solve(c); steps++; most = Math.max(most, s.nodes);
+      if (!s.sure) wrong++; if (c.stuck().length) assert(!s.path, 'stuck, but it can be cleared');
+      if (!s.path) break;
+    }
+  }
+  const c = b.clone(); while (c.left) c.apply(HF.solve(c).path[0]);
+  assert.strictEqual(wrong, 0, 'the solver gives up on some world positions');
+  console.log('World', n + 1 + ': solver sure on', steps, 'positions, at most', most, 'steps');
+}
+
 // Tile colours must be easy to tell apart, and visible on the empty cells.
 const lab = (h) => {
   const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -106,7 +124,7 @@ const lab = (h) => {
 };
 const dist = (a, b) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
 const shade = (h) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * 0.8).toString(16).padStart(2, '0')).join('');
-for (const p of [...HF.PALETTES, ...HF.SECRETS]) {
+for (const p of [...HF.PALETTES, ...HF.SECRETS, HF.WORLD.pal]) {
   const c = p.tiles, steps = [], halves = [];
   for (let i = 0; i < 4; i++) {
     assert(lab(c[i])[0] - lab(c[i + 1])[0] > 6, p.name + ' does not run from light to deep');

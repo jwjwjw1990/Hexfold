@@ -19,7 +19,7 @@
         <td class="wide">${s.shape}</td><td class="wide">${pal.name} ${pal.tiles.slice(5 - s.colors).map((c) => `<i style="background:${c}"></i>`).join('')}</td></tr>`;
     };
     G.sheet(`<div class="dev"><h2>Dev menu</h2>
-      <form><label for="dev-n">Open level</label><input id="dev-n" type="number" min="1" max="9999" value="${at}" required><button class="btn small primary">Play</button><button type="button" class="btn small" data-do="close">Close</button></form>
+      <form><label for="dev-n">Open level</label><input id="dev-n" type="number" min="1" max="9999" value="${at}" required><button class="btn small primary">Play</button><button type="button" class="btn small" id="dev-world">World</button><button type="button" class="btn small" data-do="close">Close</button></form>
       <p>Levels played from here do not change your progress.</p>
       <dl><dt>Tiles</dt><dd>Size of the board.</dd>
         <dt>Colours</dt><dd>Length of the colour chain.</dd>
@@ -31,6 +31,7 @@
     const sheet = $('sheet'), tr = sheet.querySelector(`tr[data-n="${at}"]`), list = sheet.querySelector('.list');
     if (tr) { tr.className = 'at'; list.scrollTop += tr.getBoundingClientRect().top - list.getBoundingClientRect().top - 120; }
     sheet.querySelector('form').onsubmit = (e) => { e.preventDefault(); G.classic(Math.max(1, Math.floor(+$('dev-n').value) || 1), true); };
+    $('dev-world').onclick = G.world;
     sheet.querySelector('tbody').onclick = (e) => { const r = e.target.closest('tr'); if (r) { e.stopPropagation(); G.classic(+r.dataset.n, true); } };
   }
 

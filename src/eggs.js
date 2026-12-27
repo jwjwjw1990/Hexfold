@@ -1,14 +1,17 @@
-/* The easter egg: press H-E-L-L-O on the title. One of three things happens:
+/* The easter egg: press H-E-L-L-O on the title. Four things happen in turn:
      say      the title turns into another text, with googly eyes on empty tiles
      colours  the whole game gets the next secret palette (HF.SECRETS), or its own colours again
      play     the title performs a piece; after that every tile you press sends out a ripple
+     world    the title grows into HELLO WORLD with a play button, for a secret level (world.js)
+   Once the world has been played, the egg button opens a menu to pick any of these.
    Colours and ripples stay until the egg button switches them off. */
 (function (root) {
   const HF = root.HF;
 
   // Seven tiles: three above four. @ = a tile with googly eyes.
   const TEXTS = ['HEYYOU@', 'HEXYEAH', 'OH@WOW@', 'YOUROCK', 'BOO@@@@', 'HI@PAL@'];
-  const KINDS = ['say', 'colours', 'play'], WORD = 'HELLO';
+  const label = (t) => (t.slice(0, 3) + ' ' + t.slice(3)).replace(/[@ ]+/g, ' ').trim(); // for the menu
+  const KINDS = ['say', 'colours', 'play', 'world'], WORD = 'HELLO';
   const PAUSE = 4000, ECHO = 1700; // ms: a longer pause starts the word over; silence before the title answers
 
   /* Picks at random, but never the same twice in a row and nothing a second time
@@ -24,18 +27,22 @@
     };
   }
 
-  /* o: { view, state (saved), store(), recolour(from), changed() } */
+  /* o: { view, state (saved), store(), recolour(from), changed(), world() } */
   HF.Eggs = class {
     constructor(o) {
       Object.assign(this, o);
       this.typed = ''; this.at = 0; this.run = 0; this.busy = 0; this.heard = []; this.timer = 0;
-      this.kind = picker(KINDS); this.text = picker(TEXTS); this.piece = picker(HF.audio.pieces);
+      this.text = picker(TEXTS); this.piece = picker(HF.audio.pieces);
     }
     get on() { return !!(this.state.palette || this.state.ripples); }
 
     // Every pressed title tile comes through here: its place in the title and its letter.
     press(i, letter) {
       const now = performance.now(), { view, state } = this;
+      if (view.greeting) { // HELLO WORLD waits for its play button
+        if (view.tiles[i].play) return this.world();
+        this.at = now; view.hop(i); HF.audio.key(i % 7); return;
+      }
       if (now - this.at > PAUSE) this.typed = '';
       this.at = now; this.typed = (this.typed + letter).slice(-WORD.length);
       clearTimeout(this.timer);
@@ -44,23 +51,26 @@
       if (this.typed === WORD) {
         this.typed = ''; this.heard = [];
         const run = ++this.run;
-        this.timer = setTimeout(() => { if (run === this.run) this.hatch(this.kind(), i); }, 420);
+        this.timer = setTimeout(() => { if (run === this.run) { const n = state.next || 0; state.next = (n + 1) % KINDS.length; this.hatch(KINDS[n] || KINDS[0], i); } }, 420);
       } else if (state.ripples && !view.saying) {
         this.heard = this.heard.filter((h) => now - h[0] < 12000).concat([[now, i]]).slice(-16);
         if (this.heard.length > 2) this.timer = setTimeout(() => this.answer(), ECHO);
       }
     }
 
-    hatch(kind, from) {
+    // which = a choice from the menu: a text, the number of a palette or a piece. Without it, the next one.
+    hatch(kind, from, which) {
       const { view, state } = this, fresh = !state.found;
       this.quiet(); state.found = true;
       if (kind === 'say') {
-        this.busy = performance.now() + view.say(this.text()); HF.audio.hello();
+        this.busy = performance.now() + view.say(which || this.text()); HF.audio.hello();
       } else if (kind === 'colours') {
-        state.palette = (state.palette + 1) % (HF.SECRETS.length + 1);
+        state.palette = which === undefined ? (state.palette + 1) % (HF.SECRETS.length + 1) : which;
         this.recolour(from); HF.audio.shimmer();
+      } else if (kind === 'world') {
+        view.greet(); view.cv.focus({ preventScroll: true }); this.busy = Infinity; HF.audio.greet();
       } else {
-        state.ripples = true; this.perform(HF.audio.piece(this.piece()));
+        state.ripples = true; this.perform(HF.audio.piece(which || this.piece()));
       }
       this.store(); this.changed(fresh);
     }
@@ -83,7 +93,11 @@
       HF.audio.hush(); this.view.calmDown();
     }
 
-    /* The egg button. One tap: back to normal. Two quick taps: also forget that
+    // The two last lines of the menu.
+    normal() { this.tapped = 0; this.tap(); }
+    hide() { this.tapped = performance.now(); this.tap(); }
+
+    /* The egg button, as long as there is no menu. One tap: back to normal. Two quick taps: also forget that
        the egg was ever found, so the button goes away. Returns true if it did. */
     tap() {
       const now = performance.now(), twice = now - (this.tapped || -1e9) < 400, { state } = this;
@@ -97,5 +111,5 @@
       return twice;
     }
   };
-  HF.Eggs.TEXTS = TEXTS;
+  Object.assign(HF.Eggs, { TEXTS, label });
 })(window);
