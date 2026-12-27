@@ -170,6 +170,7 @@
     if (back) { clearTimeout(back); back = 0; background(true, 0.6); }
   };
   A.hello = () => ready() && [0, 4, 12, 12, 7].forEach((p, i) => tone(262 * Math.pow(2, (p + 12) / 12), 0.15 + i * 0.13, 0.5, 0.08));
+  A.greet = () => ready() && [0, 4, 7, 12, 16, 19, 24].forEach((p, i) => tone(262 * Math.pow(2, p / 12), 0.1 + i * 0.09, i > 5 ? 1.2 : 0.6, 0.08));
   A.shimmer = () => ready() && [5, 7, 8, 9, 10, 12, 13, 15].forEach((n, i) => tone(note(n), i * 0.07, 0.6, 0.055, 'sine'));
   A.crack = (gone) => ready() && (gone ? [7, 5, 2, 0] : [5, 2]).forEach((n, i) => tone(note(n), 0.05 + i * 0.09, 0.3, 0.07));
 

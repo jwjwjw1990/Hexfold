@@ -140,6 +140,7 @@
     }
     if (o.numbers) number(c, x, y - r * 0.47 * k, r * (0.78 - 0.2 * k), t.color, ink);
     if (t.way >= 0) arrows(c, x, y, r, t.way, over(col), o.numbers);
+    if (t.play) { const s = r * 0.42; c.beginPath(); c.moveTo(x - s * 0.62, y - s); c.lineTo(x + s * 1.02, y); c.lineTo(x - s * 0.62, y + s); c.closePath(); c.fillStyle = c.strokeStyle = pal.ink; c.lineWidth = r * 0.1; c.lineJoin = 'round'; c.fill(); c.stroke(); }
     if (t.eyes) googly(c, x, y, r, t.eyes, pal);
     if (t.letter) {
       c.fillStyle = over(col); c.font = `700 ${r * 0.98}px 'Chakra Petch', sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
@@ -189,7 +190,7 @@
       this.stuck = []; this.stuckAt = 0; this.walls = []; // tiles with an exclamation mark, state of each seam
       this.goal = []; this.prize = null; this.endAt = 0; // ringed tile, the trophy once won, moment of clearing
       this.fx = []; this.until = 0; this.dirty = true; this.focus = -1; // cell in the middle once the level is cleared
-      const loop = (now) => { requestAnimationFrame(loop); if (this.dirty || now < this.until) { this.dirty = now < this.until || !!this.hint || (this.stuck.length > 0 && !calm.matches) || (!!this.prize && !calm.matches); this.draw(now); } };
+      const loop = (now) => { requestAnimationFrame(loop); if (this.dirty || now < this.until) { this.dirty = now < this.until || !!this.hint || (((this.saying && this.saying.world) || this.stuck.length > 0) && !calm.matches) || (!!this.prize && !calm.matches); this.draw(now); } };
       requestAnimationFrame(loop);
       new ResizeObserver(() => this.resize()).observe(canvas);
       this.resize();
@@ -212,22 +213,25 @@
     // Largest grid on which all tiles fit between the bars.
     fit() {
       if (!this.tiles.length) return { S: 56, x: this.W / 2, y: this.H / 2 };
-      const xs = this.tiles.map((t) => R3 * (t.q + t.r / 2)), ys = this.tiles.map((t) => 1.5 * t.r);
+      const all = this.tiles.filter((t) => !t.gone), xs = all.map((t) => R3 * (t.q + t.r / 2)), ys = all.map((t) => 1.5 * t.r);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      // At least half a tile stays free on both sides.
+      // At least half a tile stays free on both sides; less for the world, which needs the width.
       const w = this.W, h = this.H - this.pads.top - this.pads.bottom;
-      const S = Math.max(12, Math.min(w / (x1 - x0 + R3 * 2), h / (y1 - y0 + 2), 84));
+      const S = Math.max(12, Math.min(w / (x1 - x0 + R3 * (this.snug ? 1.3 : 2)), h / (y1 - y0 + 2), 84));
       return { S, x: this.W / 2 - S * (x0 + x1) / 2, y: this.pads.top + h / 2 - S * (y0 + y1) / 2 };
     }
     pos(q, r) { const v = this.v || this.view; return [v.x + v.S * R3 * (q + r / 2), v.y + v.S * 1.5 * r]; }
 
-    // Tile index at a screen point, or -1.
-    hit(px, py) {
-      let best = -1, bd = this.view.S * 0.98;
+    get small() { return this.view.S < 20; } // tiles narrower than a fingertip
+    /* Tile index at a screen point, or -1. On small tiles a finger often lands just beside
+       the right one, so there the tiles for which likely(i) is true reach a bit further. */
+    hit(px, py, likely) {
+      const S = this.view.S, wide = likely && this.small;
+      let best = -1, bd = S * (wide ? 1.5 : 0.98);
       this.tiles.forEach((t, i) => {
-        if (this.board && !this.board.has(i)) return;
+        if (t.gone || (this.board && !this.board.has(i))) return;
         const x = this.view.x + this.view.S * R3 * (t.q + t.r / 2), y = this.view.y + this.view.S * 1.5 * t.r;
-        const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = i; }
+        const d = Math.hypot(px - x, py - y) + (wide && !likely(i) ? S * 0.7 : 0); if (d < bd) { bd = d; best = i; }
       });
       return best;
     }
@@ -298,10 +302,29 @@
     /* The title says something else for a few seconds: seven characters, @ = eyes.
        Returns how long it takes. */
     say(text) {
-      this.saying = { text, t0: performance.now(), dur: 6400 }; this.poke(6500);
+      this.ungreet(); this.saying = { text, t0: performance.now(), dur: 6400 }; this.poke(6500);
       return 6400;
     }
-    calmDown() { this.saying = null; this.fx = this.fx.filter((f) => !['beat', 'ripple', 'hop', 'drop'].includes(f.type) || f.t0 <= performance.now()); this.poke(1700); }
+    /* HEX FOLD becomes HELLO WORLD: the seven tiles turn over and four more join them,
+       the last one a play button. It stays until calmDown(). */
+    greet() {
+      this.ungreet();
+      const now = performance.now(), quick = calm.matches, extra = (q, r, color, axis, letter) => ({ q, r, color, axis, letter, lock: -1, way: -1, play: !letter });
+      this.saying = { text: 'ELLORLD', t0: now, dur: Infinity, world: true };
+      [extra(-2, -1, 0, 1, 'H'), extra(2, -1, 2, 2, 'O'), extra(-3, 0, 1, 0, 'W'), extra(2, 0, 3, 1, '')].forEach((t, n) => {
+        this.tiles.push(t); this.born.push(quick ? -1e9 : now + [250, 700, 350, 1150][n]); this.unlocked.push(0);
+      });
+      this.from = quick ? null : { v: this.view, t0: now, dur: 700 }; this.view = this.fit(); this.poke(1600);
+    }
+    get greeting() { return !!(this.saying && this.saying.world && !this.saying.over); }
+    ungreet() { if (this.tiles.length > 7 && !this.board) this.tiles.length = this.born.length = this.unlocked.length = 7; }
+    calmDown() {
+      const w = this.saying, now = performance.now();
+      if (w && w.world && !calm.matches) { // turn back, and let the extra tiles go
+        if (!w.over) { w.over = true; w.dur = now - w.t0 + 1100; for (const t of this.tiles.slice(7)) t.gone = now; this.from = { v: this.view, t0: now + 200, dur: 700 }; this.view = this.fit(); }
+      } else { this.saying = null; if (w && w.world) { this.ungreet(); this.view = this.fit(); } }
+      this.fx = this.fx.filter((f) => !['beat', 'ripple', 'hop', 'drop'].includes(f.type) || f.t0 <= now); this.poke(1700);
+    }
     // Other colours, spreading from tile i (-1 = from the middle).
     recolour(pal, i) {
       if (pal === this.pal) return;
@@ -444,7 +467,7 @@
         const [x, y] = this.pos(f.q, f.r);
         c.globalAlpha = f.k; hexagon(c, x, y, R * Math.sin(Math.PI * t), f.color); c.globalAlpha = 1;
       }
-      if (this.saying && now - this.saying.t0 >= this.saying.dur) this.saying = null;
+      if (this.saying && now - this.saying.t0 >= this.saying.dur) { this.saying = null; this.ungreet(); }
       this.ripples(c, now, S, R);
 
       const b = this.board;
@@ -509,7 +532,7 @@
        When the tile is let go, they come back. */
     slideArrows(now) {
       const b = this.board, on = this.hint || this.sel < 0 || !b.has(this.sel) ? -1 : this.sel;
-      const go = (i, s, to) => { s.from = this.slid(s, now); s.to = to; s.t0 = calm.matches ? -1e9 : now; this.poke(650); };
+      const go = (i, s, to) => { s.from = this.slid(s, now); s.to = to; s.t0 = calm.matches ? -1e9 : now; this.poke(400); };
       if (on >= 0) {
         let s = this.slides.get(on); if (!s) this.slides.set(on, s = { from: 0, to: 0, t0: -1e9 });
         if (!s.to) {
@@ -529,14 +552,14 @@
       const t = this.tiles[i], [q, r] = HF.DIRS[d];
       return this.tiles.some((o, k) => o.q === t.q + q && o.r === t.r + r && this.board.has(k)) ? 'no' : 'empty';
     }
-    slid(s, now, dur) { return s.from + (s.to - s.from) * out(clamp01((now - s.t0) / (dur || 260))); }
+    slid(s, now, dur) { return s.from + (s.to - s.from) * out(clamp01((now - s.t0) / (dur || 156))); }
     sliding(c, i, now, S, R) {
       const b = this.board, s = this.slides.get(i), t = this.tiles[i], [x, y] = this.pos(t.q, t.r);
       const from = INSIDE(this.numbers), base = this.pal.tiles[b.color[i]] || this.pal.line, color = s.own ? over(base) : this.pal.ink, grey = lum(base) > 0.45 ? '#7C7C7C' : '#A2A2A2';
       s.arrows.forEach(({ d, kind }) => {
-        const can = kind === 'fold', gone = kind === 'empty', p = this.slid(s, now, gone && s.to ? 480 : 260), to = (u, v) => u + (v - u) * p; // slower, so the fading is seen
+        const can = kind === 'fold', gone = kind === 'empty', p = this.slid(s, now, gone && s.to ? 288 : 156), to = (u, v) => u + (v - u) * p; // slower, so the fading is seen
         const at = can || gone ? to(from.at * R, S * R3 / 2) : from.at * R, h = can ? to(from.h * R, CROSS.h * S) : from.h * R, line = can ? to(from.line * R, CROSS.line * S) : from.line * R;
-        const w = kind !== 'no' || !s.to ? 0 : clamp01((now - s.t0) / 560), shake = Math.sin(w * Math.PI * 6) * (1 - w) * R * 0.13; // three times back and forth along its own direction
+        const w = kind !== 'no' || !s.to ? 0 : clamp01((now - s.t0) / 336), shake = Math.sin(w * Math.PI * 6) * (1 - w) * R * 0.13; // three times back and forth along its own direction
         c.save(); c.translate(x, y); c.rotate(angle(d)); c.translate(shake, 0); c.lineCap = c.lineJoin = 'round';
         c.beginPath(); c.moveTo(at - h * 0.5, -h); c.lineTo(at + h * 0.5, 0); c.lineTo(at - h * 0.5, h);
         if (can) { c.globalAlpha = s.own ? p : p * p; c.strokeStyle = this.pal.line; c.lineWidth = to(line, CROSS.edge * S); c.stroke(); }
@@ -613,8 +636,14 @@
         else if (f.type === 'beat') { const e = (now - f.t0) / f.dur; if (e >= 0) { lit = Math.max(lit, 1 - e); R *= 1 - 0.1 * bump(e * 2); } }
         else { const a = angle(f.dir), s = Math.sin(p * Math.PI * 3) * (1 - p) * R * 0.14; x += Math.cos(a) * s; y += Math.sin(a) * s; }
       }
+      if (s0.gone) { k *= 1 - ease(clamp01((now - s0.gone) / 260)); if (k <= 0) return; }
+      if (s0.play && !calm.matches) { // the play button asks for attention
+        const p = ((now - this.born[i]) / 1500) % 1;
+        if (!s0.gone && k >= 1) { c.globalAlpha = 0.75 * (1 - p); c.beginPath(); poly(c, x, y, R * (1 + 0.42 * out(p)), ALL); c.strokeStyle = pal.ink; c.lineWidth = R * 0.07; c.lineJoin = 'round'; c.stroke(); c.globalAlpha = 1; }
+        R *= 1 + 0.06 * bump(p * 2);
+      }
       let turned = angle(t.axis);
-      if (this.saying && s0.letter) { const s = this.spoken(i, now, x, y, R); k *= s.k; turned = 0; if (s.color !== undefined) { t = Object.assign({}, t, s); y -= s.up; } }
+      if (this.saying && s0.letter && i < 7) { const s = this.spoken(i, now, x, y, R); k *= s.k; turned = 0; if (s.color !== undefined) { t = Object.assign({}, t, s); y -= s.up; } }
       if (this.wave && this.wave.tiles) { // turns over as the new colours come past
         const s = Math.cos(Math.PI * ease(this.passed(x, y, clamp01((now - this.wave.t0) / this.wave.dur))));
         if (s > 0) pal = this.wave.from; k *= Math.abs(s);
