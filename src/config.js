@@ -101,18 +101,11 @@
     { name: 'Blossom',  line: '#2B0E22', cell: '#3D1631', ink: '#FFFFFF', tiles: ['#FCEFF1', '#FFBFD0', '#FF80AE', '#E8408F', '#A32275'] }, // pinks
     { name: 'Reef',     line: '#041716', cell: '#092423', ink: '#FFFFFF', tiles: ['#EFF7EA', '#B2EFC0', '#48CBB0', '#13969C', '#115560'] }, // teals
     { name: 'Canyon',   line: '#21130D', cell: '#321E15', ink: '#FFFFFF', tiles: ['#F8EFDC', '#EFCB8B', '#E0A050', '#B8642A', '#74371F'] }, // browns
+    // From here on a palette may mix colour families, as long as it runs from light to deep.
+    { name: 'Aurora', line: '#0B1030', cell: '#161D4A', ink: '#FFFFFF', tiles: ['#F1FBDC', '#A6F0C2', '#4CCFD9', '#5F80EE', '#8238BE'] }, // mint to violet
+    { name: 'Sorbet', line: '#1C1030', cell: '#2A1947', ink: '#FFFFFF', tiles: ['#FFF6D6', '#FFC79C', '#FF87A0', '#C557C6', '#6B3FC0'] }, // cream to purple
+    { name: 'Midas',  line: '#0A0A0C', cell: '#1A1A1E', ink: '#FFFFFF', tiles: ['#FFFAE8', '#FFE07A', '#E5AC2E', '#A2600F', '#5C2E12'] }, // gold on black
+    { name: 'Arcade', line: '#08080F', cell: '#15152A', ink: '#FFFFFF', tiles: ['#F8FFB8', '#7DF59A', '#17C3D6', '#F0318F', '#6A22C9'] }, // neon
   ];
-  HF.biomeFor = (n) => HF.PALETTES[Math.floor((n - 1) / 10) % HF.PALETTES.length];
-
-  /* Secret palettes, from the easter egg (src/eggs.js). While one is on, it replaces
-     the biome colours everywhere. These may mix colour families, but still run
-     from light to deep. HF.secret: 0 = the biome's own colours, 1 = the first one below. */
-  HF.SECRETS = [
-    { name: 'Aurora', line: '#0B1030', cell: '#161D4A', ink: '#FFFFFF', tiles: ['#F1FBDC', '#A6F0C2', '#4CCFD9', '#5F80EE', '#8238BE'] },
-    { name: 'Sorbet', line: '#1C1030', cell: '#2A1947', ink: '#FFFFFF', tiles: ['#FFF6D6', '#FFC79C', '#FF87A0', '#C557C6', '#6B3FC0'] },
-    { name: 'Midas',  line: '#0A0A0C', cell: '#1A1A1E', ink: '#FFFFFF', tiles: ['#FFFAE8', '#FFE07A', '#E5AC2E', '#A2600F', '#5C2E12'] },
-    { name: 'Arcade', line: '#08080F', cell: '#15152A', ink: '#FFFFFF', tiles: ['#F8FFB8', '#7DF59A', '#17C3D6', '#F0318F', '#6A22C9'] },
-  ];
-  HF.secret = 0;
-  HF.paletteFor = (n) => HF.SECRETS[HF.secret - 1] || HF.biomeFor(n);
+  HF.paletteFor = (n) => HF.PALETTES[Math.floor((n - 1) / 10) % HF.PALETTES.length];
 })(typeof window !== 'undefined' ? window : globalThis);

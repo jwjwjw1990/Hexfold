@@ -48,28 +48,21 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #b-numbers[aria-pressed=true] { background: var(--ink); color: var(--line); }
 [data-screen=home] #b-numbers { display: none; }
 
-/* The easter egg: an outline when everything is normal, filled while something is on. */
+/* The easter eggs, on the title screen only. */
 #b-egg svg { width: 25px; stroke-width: 1.8; overflow: visible; }
-#b-egg :is(.lit, .dim), #b-egg.on .shell { stroke: none; }
-#b-egg.on .lit { fill: var(--accent); } #b-egg.on .dim { fill: var(--accent-d); } #b-egg.on .zig { stroke: var(--ink); }
+[data-screen=play] #b-egg { display: none; }
 #b-egg.hatch { animation: hatch .7s ease-out; }
-#b-egg.wobble svg { animation: wobble .45s ease-in-out; }
 /* Its menu, once the world level has been opened. */
 #egg-menu { position: fixed; z-index: 3; right: max(12px, var(--safe-right, 0px)); width: min(336px, calc(100vw - 24px)); max-height: calc(100dvh - 90px); overflow-y: auto; padding: 14px; background: var(--line); border: 2px solid color-mix(in srgb, var(--ink) 22%, var(--line)); color: var(--ink); }
 #egg-menu h3 { margin: 14px 0 6px; font-size: 14px; font-weight: 600; opacity: .75; text-align: left; }
 #egg-menu div { display: flex; flex-wrap: wrap; gap: 6px; }
 #egg-menu button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 13px; border: 0; background: color-mix(in srgb, var(--ink) 15%, var(--line)); color: inherit; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
 #egg-menu button:hover, #egg-menu button:focus-visible { background: color-mix(in srgb, var(--ink) 28%, var(--line)); outline: none; }
-#egg-menu button:focus-visible, #egg-menu [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ink); }
-#egg-menu button:disabled { opacity: .4; cursor: default; }
+#egg-menu button:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
 #egg-menu .world { width: 100%; min-height: 48px; justify-content: space-between; background: var(--accent); color: var(--on-accent); font-size: 18px; }
 #egg-menu .world:hover, #egg-menu .world:focus-visible { background: var(--accent-d); }
 #egg-menu small { font-size: 14px; font-weight: 600; }
-#egg-menu span { display: flex; } #egg-menu i { width: 8px; height: 18px; }
-#egg-menu .end { margin-top: 14px; padding-top: 12px; border-top: 2px solid color-mix(in srgb, var(--ink) 15%, var(--line)); }
 @keyframes hatch { 0% { transform: scale(0); } 45% { transform: scale(1.3) rotate(-10deg); } 70% { transform: scale(.94) rotate(6deg); } }
-@keyframes wobble { 25% { transform: rotate(-14deg); } 60% { transform: rotate(10deg); } }
-@media (max-width: 620px) { [data-screen=play] #b-egg { display: none; } }
 
 /* Phones: sound is in the settings while playing, so the title keeps its room. */
 @media (max-width: 520px) { [data-screen=play] #b-sound { display: none; } }
@@ -194,7 +187,7 @@ body:has(#overlay:not([hidden])) :is(#home, #top, #bottom, #guide, #intro) { vis
 #tune output { font-variant-numeric: tabular-nums; }
 #tune button { text-decoration: underline; padding: 4px 0; text-align: left; }
 
-body.calm :is(.btn, .balloon, #gain, #b-egg, #b-egg svg) { transition: none; animation: none; }
+body.calm :is(.btn, .balloon, #gain, #b-egg) { transition: none; animation: none; }
 
 .sr { position: absolute; width: 1px; height: 1px; padding: 0 !important; overflow: hidden; clip-path: inset(50%); }
 

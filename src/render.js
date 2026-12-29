@@ -325,17 +325,10 @@
       } else { this.saying = null; if (w && w.world) { this.ungreet(); this.view = this.fit(); } }
       this.fx = this.fx.filter((f) => !['beat', 'ripple', 'hop', 'drop'].includes(f.type) || f.t0 <= now); this.poke(1700);
     }
-    // Other colours, spreading from tile i (-1 = from the middle).
-    recolour(pal, i) {
-      if (pal === this.pal) return;
-      if (!calm.matches) { this.wave = { from: this.pal, t0: performance.now(), dur: 1300, at: i, tiles: true }; this.poke(1350); }
-      this.pal = pal; this.poke();
-    }
     // How far the wave of new colours has got at (x, y), 0..1.
     passed(x, y, t) {
-      const at = this.wave.at >= 0 && this.tiles[this.wave.at], [ox, oy] = at ? this.pos(at.q, at.r) : [this.W / 2, this.H / 2];
-      const far = Math.hypot(Math.max(ox, this.W - ox), Math.max(oy, this.H - oy));
-      return clamp01((t * 1.35 - Math.hypot(x - ox, y - oy) / far) / 0.35);
+      const ox = this.W / 2, oy = this.H / 2;
+      return clamp01((t * 1.35 - Math.hypot(x - ox, y - oy) / Math.hypot(ox, oy)) / 0.35);
     }
     /* What title tile i shows while the title says something: its character, how
        far it is turned, and its height above its place. */
@@ -644,10 +637,6 @@
       }
       let turned = angle(t.axis);
       if (this.saying && s0.letter && i < 7) { const s = this.spoken(i, now, x, y, R); k *= s.k; turned = 0; if (s.color !== undefined) { t = Object.assign({}, t, s); y -= s.up; } }
-      if (this.wave && this.wave.tiles) { // turns over as the new colours come past
-        const s = Math.cos(Math.PI * ease(this.passed(x, y, clamp01((now - this.wave.t0) / this.wave.dur))));
-        if (s > 0) pal = this.wave.from; k *= Math.abs(s);
-      }
       if (k >= 1) tile(c, x, y, R, t, pal, o);
       else if (k > 0.01) squash(c, x, y, turned, k, () => tile(c, 0, 0, R, t, pal, o));
       if (this.stuck.includes(i) && now >= this.stuckAt) {

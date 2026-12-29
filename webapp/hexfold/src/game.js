@@ -5,12 +5,13 @@
 
   /* ---------- Saved progress ---------- */
   const KEY = 'hexfold-2'; // 2 = colour chain; levels from version 1 were different
-  const save = { level: 1, rings: {}, seen: {}, best: { boards: 0, folds: 0 }, sound: true, fx: true, musicMenu: true, musicPlay: true, numbers: false, motion: true, auto: true, off: {}, tune: {}, welcomed: false, egg: { found: false, palette: 0, ripples: false } };
+  const save = { level: 1, rings: {}, seen: {}, best: { boards: 0, folds: 0 }, sound: true, fx: true, musicMenu: true, musicPlay: true, numbers: false, motion: true, auto: true, off: {}, tune: {}, welcomed: false, egg: {} };
   try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* private window */ }
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* same */ } };
   // Arrow tiles got a stricter rule: explain them once more to players who know the old one.
   if (!save.arrows2) { delete save.seen.O; save.arrows2 = true; }
-  HF.secret = HF.SECRETS[save.egg.palette - 1] ? save.egg.palette : 0;
+  // The easter egg used to have secret palettes, second of four; they are biomes now.
+  if ('palette' in save.egg) { const { next, world, menu } = save.egg; save.egg = { next: [0, 1, 1, 2][next] || 0, world, menu }; }
   const T = Object.assign({}, HF.COUNTDOWN, save.tune); // live countdown settings
 
   const view = new HF.Renderer($('board')), tut = new HF.Tutorial(view);
@@ -46,35 +47,19 @@
   document.addEventListener('visibilitychange', music);
 
   /* ---------- Easter egg: HELLO on the title, see eggs.js ---------- */
-  const eggs = new HF.Eggs({ view, state: save.egg, store,
-    recolour(from) {
-      HF.secret = save.egg.palette;
-      const pal = G.screen === 'home' ? HF.paletteFor(save.level) : G.mode === 'world' ? HF.WORLD.pal : HF.paletteFor(G.mode === 'countdown' ? countdownLevel() : G.n);
-      view.recolour(pal, from);
-      if (G.screen === 'play') { chain(); if (G.mode === 'classic' && G.n) $('t-sub').textContent = pal.name; }
-      setTimeout(() => { if ($('overlay').hidden) paint(view.pal); }, save.motion ? 420 : 0); // when the wave reaches the buttons
-    },
-    changed(fresh) {
-      const b = $('b-egg'); b.hidden = !save.egg.found; b.classList.toggle('on', eggs.on);
-      if (fresh) { b.classList.remove('hatch'); void b.offsetWidth; b.classList.add('hatch'); }
-    },
-    world: () => world() });
-  /* The menu under the egg button, from the moment the world has been opened. While
-     playing there is no title to perform on, so then only the world and the colours. */
+  const eggs = new HF.Eggs({ view, state: save.egg, store, world: () => world() });
+  /* The egg button and its menu are on the title screen, from the moment the world has been opened. */
   const SONGS = { title: 'Waltz', symphony: 'Symphony', buildup: 'Build-up' };
   function eggMenu(open) {
     const m = $('egg-menu'), b = $('b-egg'), had = m.contains(document.activeElement);
     b.setAttribute('aria-expanded', !!open); m.hidden = !open;
     if (!open) { if (had) b.focus({ preventScroll: true }); return; }
-    const home = G.screen === 'home', dots = (p) => `<span>${p.tiles.map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
-    const item = (kind, which, label, on) => `<button data-egg="${kind}" data-which="${which}" ${on === undefined ? '' : `aria-pressed="${on}"`}>${label}</button>`;
+    const item = (kind, which, label) => `<button data-egg="${kind}" data-which="${which}">${label}</button>`;
     const group = (name, list) => `<h3>${name}</h3><div>${list.join('')}</div>`;
     m.innerHTML = `<button class="world" data-egg="world">World level<small>Map ${worldNo() + 1} of ${HF.WORLD.colours.length}</small></button>`
-      + (home ? group('Songs', HF.audio.pieces.map((p) => item('play', p, SONGS[p] || p)))
+      + group('Songs', HF.audio.pieces.map((p) => item('play', p, SONGS[p] || p)))
         + group('Greets', HF.Eggs.TEXTS.map((t) => item('say', t, HF.Eggs.label(t)))
-          .concat(item('hello', '', 'HELLO WORLD'))) : '')
-      + (G.mode === 'world' && !home ? '' : group('Color schemes', [item('colours', 0, 'Original', !save.egg.palette)].concat(HF.SECRETS.map((p, i) => item('colours', i + 1, dots(p) + p.name, save.egg.palette === i + 1)))))
-      + `<div class="end"><button data-egg="normal" ${eggs.on ? '' : 'disabled'}>Back to normal</button><button data-egg="hide">Hide the egg</button></div>`;
+          .concat(item('hello', '', 'HELLO WORLD')));
     m.scrollTop = 0; m.style.top = b.getBoundingClientRect().bottom + 6 + 'px';
     m.querySelector('button').focus({ preventScroll: true });
   }
@@ -83,10 +68,8 @@
     const { egg, which } = b.dataset;
     eggMenu(false);
     if (egg === 'world') world();
-    else if (egg === 'normal') eggs.normal();
-    else if (egg === 'hide') { eggs.hide(); $('b-sound').focus({ preventScroll: true }); }
-    else if (egg === 'hello') eggs.hatch('world', -1);
-    else eggs.hatch(egg, -1, egg === 'colours' ? +which : which);
+    else if (egg === 'hello') eggs.hatch('world');
+    else eggs.hatch(egg, which);
   };
   // Closes with a tap beside it (which does nothing else) and with Escape.
   addEventListener('pointerdown', (e) => { if (!$('egg-menu').hidden && !e.target.closest('#egg-menu, #b-egg')) { eggMenu(false); if (e.target === view.cv) e.stopPropagation(); } }, true);
@@ -95,12 +78,8 @@
 
   // Any button also ends HELLO WORLD.
   addEventListener('click', (e) => { if (view.greeting && e.target.closest('button')) eggs.quiet(); }, true);
-  $('b-egg').onclick = () => {
-    if (save.egg.menu) return eggMenu($('egg-menu').hidden);
-    const b = $('b-egg'), gone = eggs.tap();
-    b.classList.remove('hatch', 'wobble'); void b.offsetWidth;
-    if (gone) $('b-sound').focus({ preventScroll: true }); else b.classList.add('wobble');
-  };
+  $('b-egg').onclick = () => eggMenu($('egg-menu').hidden);
+  $('b-egg').onanimationend = () => $('b-egg').classList.remove('hatch');
   addEventListener('pointermove', (e) => { if (view.saying) view.look = { x: e.clientX, y: e.clientY, at: now() }; });
 
   /* ---------- Home ---------- */
@@ -159,11 +138,12 @@
     intro(); explain(again);
   }
   // The secret level of the easter egg. Not part of the progress.
-  // Every visit has the next set of colours, and the first one opens the egg menu.
+  // Every visit has the next set of colours, and the first one brings the egg button.
   const worldNo = () => (save.egg.world || 0) % HF.WORLD.colours.length;
   function world() {
     const n = worldNo(), e = save.egg;
-    e.world = (n + 1) % HF.WORLD.colours.length; e.menu = e.found = true; store(); eggs.changed();
+    e.world = (n + 1) % HF.WORLD.colours.length; if (!e.menu) $('b-egg').classList.add('hatch'); // seen on the way back to the title
+    e.menu = true; $('b-egg').hidden = false; store();
     G.mode = 'world'; stopClock(); G.n = 0; G.dev = false;
     begin(HF.WORLD.level(n), HF.WORLD.pal);
     $('t-main').textContent = 'Hello world'; $('t-sub').textContent = `Map ${n + 1} of ${HF.WORLD.colours.length}`; caption('');
@@ -474,7 +454,7 @@
     };
     const row = (a, b) => '<div>' + Array.from({ length: b - a + 1 }, (_, i) => cell(a + i)).join('') + '</div>';
     sheet(`<div class="bar"><h2>Levels</h2></div><div class="biome"><button class="icon" data-biome="${b - 1}" ${b ? '' : 'style="visibility:hidden"'} aria-label="Previous biome"><svg viewBox="0 0 24 24"><path d="M14.500 5 8 12l6.500 7"/></svg></button>
-      <h3 aria-live="polite">${HF.biomeFor(b * 10 + 1).name}</h3><button class="icon" data-biome="${b + 1}" ${b < last ? '' : 'style="visibility:hidden"'} aria-label="Next biome"><svg viewBox="0 0 24 24"><path d="M9.500 5 16 12l-6.500 7"/></svg></button></div>
+      <h3 aria-live="polite">${HF.paletteFor(b * 10 + 1).name}</h3><button class="icon" data-biome="${b + 1}" ${b < last ? '' : 'style="visibility:hidden"'} aria-label="Next biome"><svg viewBox="0 0 24 24"><path d="M9.500 5 16 12l-6.500 7"/></svg></button></div>
       <div class="comb">${b ? row(1, 3) + row(4, 7) + row(8, 10) : row(0, 3) + row(4, 6) + row(7, 10)}</div>
       ${HF.off.G ? '' : `<p class="rings">${Object.keys(save.rings).length}/${save.level - 1} ${$('b-retry').querySelector('svg').outerHTML}<span class="sr">gold rings</span> collected</p>`}
       <button class="btn small back" data-do="close">Back</button>`);
@@ -621,7 +601,7 @@
     $('b-home').click(); return true;
   };
   Object.assign(G, { eggs, world, sheet, tut, news, tutorial, classic, countdown, home, save, choose, doFold, hint, undo });
-  eggs.changed(); toggles(); home();
+  $('b-egg').hidden = !save.egg.menu; toggles(); home();
   if (!save.welcomed && save.level === 1) welcome();
   if (/[?&]tune\b/.test(location.search)) tunePanel();
   if (document.fonts) document.fonts.load("700 40px 'Chakra Petch'").then(() => view.poke());
