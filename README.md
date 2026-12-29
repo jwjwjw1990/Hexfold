@@ -52,19 +52,16 @@ Controls: tap two tiles or swipe. Keyboard: arrows, Enter, Z undo, H hint, R res
 
 ## Easter egg
 
-Press or type H-E-L-L-O on the title. Four things happen, in this order (`egg.next` in the saved progress):
+Press or type H-E-L-L-O on the title. Three things happen, in this order (`egg.next` in the saved progress):
 
 - **A text**, with googly eyes on the empty tiles. The texts are in `TEXTS` in `src/eggs.js`: three characters above four, `@` = eyes.
-- **Colours**: the next of the secret palettes in `HF.SECRETS` (`src/config.js`), then the game's own colours again.
 - **Music**: one of three pieces (`PIECES` in `src/audio.js`). Afterwards the title is an instrument: tiles send out ripples,
   and it plays back what you played.
 - **HELLO WORLD**: the title grows to eleven tiles, the last one a play button. It opens a secret level shaped like the world
   (`src/world.js`). It stays until you press play or any other button. The dev menu has a shortcut to the level.
   One outline with ten sets of colours; every visit has the next one (`egg.world`).
 
-After the first find an egg appears next to the sound button. Once the world level has been opened, it opens a menu
-(`egg.menu`) with the world level, songs, greets and color schemes. Until then: One tap switches colours and ripples off. A double tap also
-hides the egg again (`egg.found` in the saved progress) until the next HELLO.
+Once the world level has been opened (`egg.menu`), an egg button on the title screen has a menu with the world level, songs and greets.
 
 ## Tuning the countdown
 

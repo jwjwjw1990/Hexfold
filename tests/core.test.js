@@ -124,7 +124,7 @@ const lab = (h) => {
 };
 const dist = (a, b) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
 const shade = (h) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * 0.8).toString(16).padStart(2, '0')).join('');
-for (const p of [...HF.PALETTES, ...HF.SECRETS, HF.WORLD.pal]) {
+for (const p of [...HF.PALETTES, HF.WORLD.pal]) {
   const c = p.tiles, steps = [], halves = [];
   for (let i = 0; i < 4; i++) {
     assert(lab(c[i])[0] - lab(c[i + 1])[0] > 6, p.name + ' does not run from light to deep');
