@@ -14,6 +14,9 @@
     max: 99,          // the clock never goes above this
   };
 
+  /* Hints outside Countdown: at most `max`, and one comes back every `every` milliseconds. */
+  HF.HINTS = { max: 3, every: 60 * 60 * 1000 };
+
   /* After a perfect level the next one starts by itself (switch in the settings).
        until  last level that uses this line
        wait   seconds from the last fold landing to the next level

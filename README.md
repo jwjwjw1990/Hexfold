@@ -21,6 +21,9 @@ Open `index.html` in a browser, or put the folder on any static host.
 **Classic**: endless levels, a new biome with its own palette every ten. Undo is free.
 **Countdown**: folds and cleared boards earn time; the run ends at zero. Undo gives back the time that fold earned.
 
+**Hints**: at most 3, and one comes back every hour, also while the game is closed (`HF.HINTS` in `src/config.js`). Free: asking again in
+the same position, and hearing that the board can't be cleared any more. In Countdown a hint costs time instead, without a limit.
+
 **Level 0** is a guided tutorial. New players are asked on their first visit; later it is in How to play and tile 0 of the first biome in Levels.
 
 **Settings** (hexagon icon, top right): sound effects, music in the menu and while playing, numbers on the tiles,

@@ -115,6 +115,17 @@ for (let n = 0; n < 10; n++) {
   console.log('World', n + 1 + ': solver sure on', steps, 'positions, at most', most, 'steps');
 }
 
+// Hints: one comes back per hour, up to the maximum.
+{
+  const H = HF.HINTS.every, max = HF.HINTS.max, t = 1e12, is = (h, at, n, since) => assert.deepStrictEqual(HF.hintsAt(h, at), { n, t: since });
+  is({ n: max, t: 0 }, t, max, t);                    // full: the wait starts when one is used
+  is({ n: 0, t }, t + H - 1, 0, t);
+  is({ n: 0, t }, t + H, 1, t + H);
+  is({ n: 0, t }, t + 1.5 * H, 1, t + H);             // half an hour already counts for the next one
+  is({ n: 1, t }, t + 50 * H, max, t + 50 * H);
+  is({ n: 0, t }, t - 5 * H, 0, t - 5 * H);           // clock set back: never longer than one wait
+}
+
 // Tile colours must be easy to tell apart, and visible on the empty cells.
 const lab = (h) => {
   const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
