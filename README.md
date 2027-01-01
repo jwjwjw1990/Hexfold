@@ -28,7 +28,7 @@ the same position, and hearing that the board can't be cleared any more. In Coun
 
 **Settings** (hexagon icon, top right): sound effects, music in the menu and while playing, numbers on the tiles,
 animations, starting the next level by itself after a perfect one (on by default; the speed is `HF.AUTO_NEXT` in
-`src/config.js`), and a switch for every element (locks, seams, arrow tiles, wild tiles, gold ring) that applies to all levels. The numbers are
+`src/config.js`), a code to move progress to another device or app (it only adds, never removes), and a switch for every element (locks, seams, arrow tiles, wild tiles, gold ring) that applies to all levels. The numbers are
 for playing without relying on colour: each colour has a fixed value (1, 2, 4, 8, 16) and two tiles add up to the next.
 
 The selected tile has an outline, with an arrow on its border towards every neighbour it can fold onto; the arrows
@@ -101,10 +101,25 @@ Changing the difficulty curve or the generator changes the existing levels.
 
 ## On a phone
 
-`android/hexfold.apk` is the game as an Android app: connect the phone with USB debugging on
-and double-click `android/install.bat`, or copy the file to the phone and open it. `android/build.sh` makes a new one
-(Linux or WSL, see the notes in that file). Keep `hexfold.keystore` and its password private and backed up: updates have
-to be signed with the same key.
+`android/` is a Gradle project that packs the game as an Android app, `com.beckmansdigital.hexfold`, without the dev menu.
+It needs Android Studio with Android SDK 36. In PowerShell, in the `android` folder:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+.\gradlew.bat assembleRelease   # the app to install: build/outputs/apk/release/hexfold-release.apk
+.\gradlew.bat bundleRelease     # the file for Google Play: build/outputs/bundle/release/hexfold-release.aab
+```
+
+Connect the phone with USB debugging on and double-click `android/install.bat`, or copy the apk to the phone and open it.
+Raise `versionCode` in `android/build.gradle` for every new version. Keep `hexfold.keystore` and its password private and
+backed up: updates have to be signed with the same key.
+
+**From the old app.** Until version 1.1 the app was `app.hexfold`, which Android sees as a different app. To take the progress along:
+
+1. `.\gradlew.bat assembleRelease -PoldApp`, then `.\install.bat old`. This updates the old app and keeps its progress.
+2. In the old app: Settings > Move your progress > Copy code.
+3. Run `.\gradlew.bat assembleRelease` and `.\install.bat` for the new app, paste the code in the same place and press Add. Check it, then remove the old app.
 
 ## As a web app (iPhone, or any phone)
 

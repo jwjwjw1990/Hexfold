@@ -1,4 +1,9 @@
 hexfold.keystore
 keystore-password.txt
-hexfold.apk
+*.apk
+*.aab
 platform-tools/
+.gradle/
+.idea/
+build/
+local.properties

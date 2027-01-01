@@ -1,15 +1,18 @@
 @echo off
-rem Installs hexfold.apk on the Android phone that is connected with a USB cable.
+rem Installs the built app on the Android phone that is connected with a USB cable.
 rem Double-click it, or run it from a terminal. Running it again installs a newer
 rem version over the old one and keeps the player's progress.
+rem "install.bat old" updates the old app (app.hexfold) instead, see README.md.
 setlocal EnableExtensions DisableDelayedExpansion
 title Install Hexfold
 cd /d "%~dp0"
-set "APK=%~dp0hexfold.apk"
-set "APP=app.hexfold"
+set "APK=%~dp0build\outputs\apk\release\hexfold-release.apk"
+set "APP=com.beckmansdigital.hexfold"
+if /i "%~1"=="old" set "APK=%~dp0build\outputs\apk\release\hexfold-old-release.apk"
+if /i "%~1"=="old" set "APP=app.hexfold"
 set "LOG=%TEMP%\hexfold-install.txt"
 
-if not exist "%APK%" echo hexfold.apk is missing. It has to be in the same folder as this script.
+if not exist "%APK%" echo The app has not been built yet. See "On a phone" in README.md.
 if not exist "%APK%" goto fail
 
 rem --- Find adb, Android's tool for talking to a phone. Set ADB yourself to use another one.
@@ -131,7 +134,7 @@ goto install
 
 :done
 echo Installed. Starting Hexfold on the phone...
-call "%ADB%" -s "%SERIAL%" shell am start -n %APP%/.MainActivity >nul 2>&1
+call "%ADB%" -s "%SERIAL%" shell am start -n %APP%/com.beckmansdigital.hexfold.MainActivity >nul 2>&1
 del "%LOG%" >nul 2>&1
 echo Have fun!
 echo.

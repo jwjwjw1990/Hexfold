@@ -1,0 +1,69 @@
+import java.security.KeyStore
+import javax.inject.Inject
+
+plugins { id 'com.android.application' version '8.13.2' }
+
+// -PoldApp builds an update for the first app (app.hexfold), only meant to copy the progress out of it.
+def old = project.hasProperty('oldApp')
+base { archivesName = old ? 'hexfold-old' : 'hexfold' }
+
+android {
+    namespace = 'com.beckmansdigital.hexfold'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = old ? 'app.hexfold' : 'com.beckmansdigital.hexfold' // can never change once it is on Google Play
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 3 // raise for every new version
+        versionName = '1.2'
+        manifestPlaceholders = [label: old ? 'Hexfold (old)' : 'Hexfold']
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    sourceSets {
+        main { manifest.srcFile 'AndroidManifest.xml'; java.srcDirs = ['src']; res.srcDirs = ['res'] }
+    }
+    // Updates must be signed with the same key. Both files are private and not in git; without them the release is unsigned.
+    def key = file('hexfold.keystore'), pass = file('keystore-password.txt')
+    if (key.exists() && pass.exists()) {
+        def secret = pass.text.trim()
+        signingConfigs {
+            release {
+                storeFile = key
+                storePassword = secret
+                keyPassword = secret
+                keyAlias = KeyStore.getInstance(key, secret.toCharArray()).aliases().nextElement()
+            }
+        }
+        buildTypes { release { signingConfig = signingConfigs.release } }
+    }
+}
+
+/* Packs the game from the folder above, without the dev menu. */
+abstract class GameFiles extends DefaultTask {
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE) abstract DirectoryProperty getCss()
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE) abstract DirectoryProperty getFonts()
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE) abstract DirectoryProperty getSrc()
+    @InputFile @PathSensitive(PathSensitivity.NAME_ONLY) abstract RegularFileProperty getPage()
+    @OutputDirectory abstract DirectoryProperty getOutput()
+    @Inject abstract FileSystemOperations getFiles()
+
+    @TaskAction void pack() {
+        files.sync {
+            into output.dir('www')
+            into('css') { from css }
+            into('fonts') { from fonts }
+            into('src') { from src; exclude 'dev.js' }
+        }
+        def html = page.get().asFile.getText('UTF-8'), line = '<script src="src/dev.js"></script>'
+        if (!html.contains(line)) throw new GradleException('index.html changed, not found: ' + line)
+        output.file('www/index.html').get().asFile.setText(html.replace(line, ''), 'UTF-8')
+    }
+}
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def game = tasks.register("pack${variant.name.capitalize()}Game", GameFiles) {
+            css = file('../css'); fonts = file('../fonts'); src = file('../src'); page = file('../index.html')
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(game) { it.output }
+    }
+}
