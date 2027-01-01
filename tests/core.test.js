@@ -126,6 +126,20 @@ for (let n = 0; n < 10; n++) {
   is({ n: 0, t }, t - 5 * H, 0, t - 5 * H);           // clock set back: never longer than one wait
 }
 
+// Progress code: arrives whole, only ever adds, and refuses anything else.
+{
+  const fresh = () => ({ level: 1, rings: {}, seen: {}, best: { boards: 0, folds: 0 }, egg: {}, welcomed: false });
+  const full = Object.assign(fresh(), { level: 223, seen: { L: 1, G: 1 }, best: { boards: 7, folds: 90 }, egg: { next: 2, world: 3, menu: true }, welcomed: true });
+  for (let n = 1; n < 223; n++) full.rings[n] = 1;
+  const code = HF.packProgress(full), moved = fresh();
+  assert(HF.addProgress(moved, code.slice(0, 50) + '\n ' + code.slice(50))); assert.deepStrictEqual(moved, full);
+  const ahead = Object.assign(fresh(), { level: 300, rings: { 250: 1 } });
+  assert(HF.addProgress(ahead, code)); assert.strictEqual(ahead.level, 300); assert.strictEqual(Object.keys(ahead.rings).length, 223);
+  const safe = fresh();
+  for (const bad of ['', 'hello', code.slice(0, -30), HF.packProgress({ level: '<b>' }), HF.packProgress({ level: -1 })]) assert(!HF.addProgress(safe, bad));
+  assert.deepStrictEqual(safe, fresh());
+}
+
 // Tile colours must be easy to tell apart, and visible on the empty cells.
 const lab = (h) => {
   const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);

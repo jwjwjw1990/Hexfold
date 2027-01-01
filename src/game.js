@@ -93,7 +93,7 @@
       L('H', -1, -1, 0, 0), L('E', 0, -1, 2, 1), L('X', 1, -1, 3, 0),
       L('F', -2, 0, 3, 2), L('O', -1, 0, 1, 1), L('L', 0, 0, 4, 0), L('D', 1, 0, 0, 2),
     ], null, pal, 'home');
-    $('h-play').textContent = save.level > 1 ? 'Play level ' + save.level : 'Play';
+    playLabel();
   }
   setInterval(() => { if (G.screen === 'home' && !document.hidden && now() > eggs.busy && now() > eggs.at + 1500) view.turn(Math.floor(Math.random() * 7)); }, 2200);
 
@@ -422,7 +422,7 @@
     if (best >= 0) { view.cursor = best; view.poke(); }
   }
   addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.ctrlKey && e.key !== 'z' || e.metaKey && e.key !== 'z' || e.altKey) return;
+    if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || e.ctrlKey && e.key !== 'z' || e.metaKey && e.key !== 'z' || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 't') return tunePanel();
     if (!$('overlay').hidden) { if (k === 'escape' && !$('sheet').dataset.stay) closeSheet(); return; }
@@ -541,7 +541,12 @@
         ${box('off-O', !HF.off.O, 'Arrow tiles', 'Tiles that only fold along their arrows.')}
         ${box('off-W', !HF.off.W, 'Wild tiles', 'Tiles that match any colour.')}
         ${box('off-G', !HF.off.G, 'Gold ring', 'The extra goal for your last fold. Rings you have are kept.')}
-        <p>This applies to all levels.${G.screen === 'play' && G.mode === 'classic' ? ' If it changes the level you are playing, that level starts again.' : ''}</p></fieldset></div>`);
+        <p>This applies to all levels.${G.screen === 'play' && G.mode === 'classic' ? ' If it changes the level you are playing, that level starts again.' : ''}</p></fieldset>
+      <fieldset><legend>Move your progress</legend>
+        <p>Copy the code here, then paste it in Hexfold on another device or in another version and press Add.</p>
+        <textarea id="code" rows="3" aria-label="Progress code" placeholder="HEXFOLD1-..." autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div class="row"><button class="btn small" data-do="copy-code">Copy code</button><button class="btn small" data-do="add-code">Add</button></div>
+        <p id="code-note" role="status"></p></fieldset></div>`);
     $('sheet').dataset.level = G.screen === 'play' && G.mode === 'classic' ? HF.elementsAt(G.n) : '';
     $('overlay').scrollTop = 0;
   }
@@ -555,6 +560,17 @@
     if (k === 'fx' && on) HF.audio.pick();
     if (G.screen === 'play') { chain(); if (G.mode === 'classic') view.goal = ringOn() ? [G.level.goal] : []; }
   });
+
+  const playLabel = () => { $('h-play').textContent = save.level > 1 ? 'Play level ' + save.level : 'Play'; };
+  function copyCode() {
+    const t = $('code'); t.value = HF.packProgress(save); t.focus(); t.select();
+    $('code-note').textContent = document.execCommand('copy') ? 'Copied.' : 'Select the code and copy it.'; // works in the Android app too, unlike navigator.clipboard
+  }
+  function addCode() {
+    const ok = HF.addProgress(save, $('code').value);
+    if (ok) { store(); playLabel(); $('b-egg').hidden = !save.egg.menu; }
+    $('code-note').textContent = ok ? `Added. You are at level ${save.level} with ${Object.keys(save.rings).length} gold rings.` : 'This is not a complete progress code.';
+  }
 
   /* ---------- Tuning panel (T) ---------- */
   function tunePanel() {
@@ -606,6 +622,8 @@
       ((to > from ? next : prev).style.visibility ? (to > from ? prev : next) : to > from ? next : prev).focus({ preventScroll: true });
     }
     else if (b.dataset.do === 'close') closeSheet();
+    else if (b.dataset.do === 'copy-code') copyCode();
+    else if (b.dataset.do === 'add-code') addCode();
     else if (b.dataset.do === 'tutorial') tutorial();
     else if (b.dataset.do === 'no-tutorial') { save.welcomed = true; store(); closeSheet(); }
     else if (b.dataset.do === 'again') countdown();

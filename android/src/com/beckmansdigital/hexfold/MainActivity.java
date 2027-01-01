@@ -1,6 +1,7 @@
-package app.hexfold;
+package com.beckmansdigital.hexfold;
 
 import android.app.Activity;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
@@ -10,6 +11,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.window.OnBackInvokedDispatcher;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
@@ -43,6 +45,8 @@ public class MainActivity extends Activity {
             @SuppressWarnings("deprecation")
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return true; } // the game has no links
         });
+        // Android 13 and newer: onBackPressed is no longer called.
+        if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         setContentView(web);
         web.loadUrl("https://" + HOST + "/index.html");
     }
@@ -56,11 +60,14 @@ public class MainActivity extends Activity {
     }
 
     // Back closes a sheet, then leaves a level, then leaves the app.
-    @Override public void onBackPressed() {
+    private void back() {
         web.evaluateJavascript("window.HF && HF.game && HF.game.back ? HF.game.back() : false", new ValueCallback<String>() {
             @Override public void onReceiveValue(String handled) { if (!"true".equals(handled)) finish(); }
         });
     }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() { back(); }
 
     @Override protected void onPause() { super.onPause(); web.onPause(); }
     @Override protected void onResume() { super.onResume(); web.onResume(); }

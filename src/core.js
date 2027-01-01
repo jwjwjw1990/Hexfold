@@ -379,5 +379,24 @@
     return n + back >= max ? { n: max, t: at } : { n: n + back, t: t + back * every };
   };
 
+  /* Progress as a code, to move it to another device or app. Settings and hints stay behind. */
+  const CODE = 'HEXFOLD1-';
+  HF.packProgress = ({ level, rings, seen, best, egg }) => CODE + btoa(JSON.stringify({ level, rings, seen, best, egg }));
+  /* Adds a code to the saved progress and never takes anything away. False = not a valid code. */
+  HF.addProgress = function (save, code) {
+    const num = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0);
+    let p;
+    code = code.replace(/\s/g, '');
+    try { p = code.startsWith(CODE) && JSON.parse(atob(code.slice(CODE.length))); } catch (e) { /* damaged */ }
+    if (!p || !num(p.level)) return false;
+    save.level = Math.max(save.level, p.level);
+    for (const n in p.rings) if (/^[1-9]\d*$/.test(n) && +n < save.level) save.rings[n] = 1;
+    for (const k in p.seen) if (/^[A-Z]$/.test(k)) save.seen[k] = 1;
+    for (const k of ['boards', 'folds']) if (p.best) save.best[k] = Math.max(save.best[k], num(p.best[k]));
+    if (p.egg && p.egg.menu && !save.egg.menu) Object.assign(save.egg, { next: num(p.egg.next), world: num(p.egg.world), menu: true });
+    save.welcomed = true;
+    return true;
+  };
+
   Object.assign(HF, { DIRS, LAST, WILD, Board, solve, rng });
 })(typeof window !== 'undefined' ? window : globalThis);
