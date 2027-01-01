@@ -495,7 +495,7 @@
         const A = this.tiles[i], B = this.tiles[j], [ax, ay] = this.pos(A.q, A.r), [bx, by] = this.pos(B.q, B.r);
         const shown = clamp01((now - Math.max(this.born[i], this.born[j])) / 300);
         const dir = HF.DIRS.findIndex(([q, r]) => A.q + q === B.q && A.r + r === B.r);
-        c.globalAlpha = shown * stay * this.wall(n, i, j, dir, now);
+        c.globalAlpha = shown * stay * this.wall(n, i, j, now);
         if (c.globalAlpha > 0) seam(c, (ax + bx) / 2, (ay + by) / 2, S, dir, pal);
         c.globalAlpha = 1;
       });
@@ -562,11 +562,10 @@
       });
     }
 
-    /* How visible seam n is. With nothing left to block it steps back, and once the
-       two cells at its ends are empty as well it fades away. Undo brings it back. */
-    wall(n, i, j, dir, now) {
-      const b = this.board, A = this.tiles[i], full = (d) => { const [q, r] = HF.DIRS[(d + 6) % 6]; return this.tiles.some((t, k) => t.q === A.q + q && t.r === A.r + r && b.has(k)); };
-      const to = b.has(i) || b.has(j) ? 1 : full(dir + 1) || full(dir - 1) ? 0.35 : 0;
+    /* How visible seam n is. It needs a tile on both sides: as soon as one of them is
+       gone there is nothing left to block, and it fades away. Undo brings it back. */
+    wall(n, i, j, now) {
+      const to = this.board.has(i) && this.board.has(j) ? 1 : 0;
       const w = this.walls[n] || (this.walls[n] = { from: to, to, t0: -1e9, dur: 1 });
       const at = () => w.from + (w.to - w.from) * ease(clamp01((now - w.t0) / w.dur));
       if (w.to !== to) {

@@ -11,8 +11,8 @@ Open `index.html` in a browser, or put the folder on any static host.
   exclamation mark, and then it is undo or restart. A balloon explains this the first time, and when the tile is tapped.
   A level can also be lost without a stuck tile; Hint tells.
 - A locked tile cannot fold or be folded onto until the colour on its lock is off the board. Once open, it stays open.
-- A seam (a low wall between two tiles) blocks folds across that edge for the whole level. Once the four cells around it are
-  empty it fades away.
+- A seam (a low wall between two tiles) blocks folds across that edge. It is only visible while there is a tile on both sides:
+  once one of them is gone it fades away, and Undo brings it back.
 - An arrow tile only folds in the two directions of its arrows, and others can only fold onto it along that same line. The level's own solution uses one of them, so it doubles
   as a hint. Once something is folded onto it, it is an ordinary tile.
 - A wild tile matches any colour except another wild, and acts as that colour.
