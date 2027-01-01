@@ -5,7 +5,7 @@
 
   /* ---------- Saved progress ---------- */
   const KEY = 'hexfold-2'; // 2 = colour chain; levels from version 1 were different
-  const save = { level: 1, rings: {}, seen: {}, best: { boards: 0, folds: 0 }, sound: true, fx: true, musicMenu: true, musicPlay: true, numbers: false, motion: true, auto: true, off: {}, tune: {}, welcomed: false, egg: {} };
+  const save = { level: 1, rings: {}, seen: {}, best: { boards: 0, folds: 0 }, sound: true, fx: true, musicMenu: true, musicPlay: true, numbers: false, motion: true, auto: true, off: {}, tune: {}, welcomed: false, egg: {}, hints: { n: HF.HINTS.max, t: 0 } };
   try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* private window */ }
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* same */ } };
   // Arrow tiles got a stricter rule: explain them once more to players who know the old one.
@@ -234,7 +234,15 @@
   function buttons() {
     $('b-undo').disabled = $('b-restart').disabled = !G.past.length;
     $('b-undo').classList.toggle('call', G.lost);
+    hintLabel();
   }
+  const hintsNow = () => HF.hintsAt(save.hints, Date.now());
+  const hintLimit = () => G.mode !== 'countdown' && !G.dev; // Countdown charges time, the dev menu saves nothing
+  function hintLabel() {
+    const text = hintLimit() ? `Hints (${hintsNow().n}/${HF.HINTS.max})` : 'Hint';
+    if ($('b-hint').textContent !== text) $('b-hint').textContent = text;
+  }
+  setInterval(hintLabel, 5000); // one may have come back
   // For small tiles: which ones is the player likely to mean? See Renderer.hit.
   const likely = (i) => { const b = G.board, s = view.sel; return s >= 0 && b.has(s) && i !== s && !!b.foldBetween(s, i) ? true : s < 0 && [0, 1, 2, 3, 4, 5].some((d) => b.foldFrom(i, d)); };
   const over = () => !G.board || !G.board.left || (G.mode === 'countdown' && G.time <= 0);
@@ -323,7 +331,18 @@
     view.sel = -1;
     const path = wayOut(G.board);
     if (G.mode === 'countdown') addTime(-T.hintCost);
-    if (path) { view.hint = path[0]; view.poke(); caption(''); return; }
+    if (path) {
+      const spot = JSON.stringify(G.board);
+      if (hintLimit() && G.hinted !== spot) { // asking again in the same position is free
+        const h = hintsNow();
+        if (!h.n) {
+          const min = Math.ceil((h.t + HF.HINTS.every - Date.now()) / 60000);
+          return caption(`No hints left. You get a new one in ${min} ${min === 1 ? 'minute' : 'minutes'}.`);
+        }
+        save.hints = { n: h.n - 1, t: h.t }; store(); G.hinted = spot; hintLabel();
+      }
+      view.hint = path[0]; view.poke(); caption(''); return;
+    }
     // A lost position stays lost, so the last good one can be found by halving.
     let lo = 1, hi = G.past.length;
     const back = (k) => { const c = G.board.clone(); for (let i = 0; i < k; i++) c.undo(G.past[G.past.length - 1 - i].u); return c; };

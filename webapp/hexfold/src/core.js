@@ -371,5 +371,13 @@
     return best;
   };
 
+  /* The hints a player has at time `at`, from the saved { n: how many, t: since when the next one is on its way }. */
+  HF.hintsAt = function ({ n, t }, at) {
+    const { max, every } = HF.HINTS;
+    t = Math.min(t, at); // the device's clock was set back
+    const back = Math.floor((at - t) / every);
+    return n + back >= max ? { n: max, t: at } : { n: n + back, t: t + back * every };
+  };
+
   Object.assign(HF, { DIRS, LAST, WILD, Board, solve, rng });
 })(typeof window !== 'undefined' ? window : globalThis);
